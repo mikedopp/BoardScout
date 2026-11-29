@@ -39,7 +39,7 @@ internal static partial class PowerBudget
         return (drives.OrderBy(d => d.Facts.Number).ToList(), devices);
     }
 
-    private static DeviceNode? UsbDeviceOf(DeviceNode disk)
+    internal static DeviceNode? UsbDeviceOf(DeviceNode disk)
     {
         for (var node = disk.Parent; node is not null; node = node.Parent)
             if (node.IdStarts(@"USB\VID_") && !node.InstanceId.Contains("&MI_", StringComparison.OrdinalIgnoreCase)) return node;

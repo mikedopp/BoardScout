@@ -153,6 +153,10 @@ public class PowerBudgetTests
         Assert.Equal((4.5, 6.5), Pair(PowerBudget.Figures(new DiskFacts(0, "WDC", "WD40EFRX-68N32N0", null, 11, null, null, true), usb: false)));
         Assert.Equal((0.8, 2.0), Pair(PowerBudget.Figures(new DiskFacts(0, "WDC WD10", "JPVT-75A1YT0", null, 11, null, null, true), usb: false)));
         Assert.Equal((1.0, 2.2), Pair(PowerBudget.Figures(UsbHdd(0), usb: true)));
+        // with its own supply a USB hard drive is a desktop one; a 2.5-inch model number still wins
+        Assert.Equal((4.5, 6.5), Pair(PowerBudget.Figures(UsbHdd(0), usb: true, ownSupply: true)));
+        Assert.Equal((1.0, 2.2), Pair(PowerBudget.Figures(new DiskFacts(0, "WDC WD10", "JPVT-75A1YT0", null, 7, null, null, true), usb: true, ownSupply: true)));
+        Assert.Contains("because it has its own power supply", PowerBudget.DriveFact(UsbHdd(0), usb: true, ownSupply: true));
         Assert.Equal((0.3, 3.0), Pair(PowerBudget.Figures(Sata(0), usb: false)));
         Assert.Equal((0.63, 3.7), Pair(PowerBudget.Figures(Nvme(0), usb: false)));
         static (double, double) Pair((double Idle, double Active, double? Sleep, string Basis) f) => (f.Idle, f.Active);

@@ -197,7 +197,7 @@ internal static partial class PowerBudget
     /// Idle and busy watts for a drive, and where they come from: an NVMe drive's own power table, else typical figures
     /// for its kind. A hard drive's figures assume it's spinning.
     /// </summary>
-    internal static (double Idle, double Active, double? Sleep, string Basis) Figures(DiskFacts facts, bool usb)
+    internal static (double Idle, double Active, double? Sleep, string Basis) Figures(DiskFacts facts, bool usb, bool ownSupply = false)
     {
         if (facts.PowerTable is { } table)
         {
@@ -207,6 +207,9 @@ internal static partial class PowerBudget
         }
         return facts.Spinning switch
         {
+            // A USB hard drive with its own power supply is a desktop (3.5-inch) one, unless its model says otherwise.
+            true when usb && ownSupply && !DriveModels.LaptopHardDrive(facts.Vendor, facts.Product) =>
+                (4.5, 6.5, null, "Typical for a 3.5-inch hard drive, while it spins, because it has its own power supply"),
             true when usb => (1.0, 2.2, null, "Typical for a portable hard drive and its USB bridge, while it spins"),
             true when DriveModels.LaptopHardDrive(facts.Vendor, facts.Product) => (0.8, 2.0, null, "Typical for a 2.5-inch hard drive, while it spins"),
             true => (4.5, 6.5, null, "Typical for a 3.5-inch hard drive, while it spins"),
@@ -218,9 +221,9 @@ internal static partial class PowerBudget
     }
 
     /// <summary>A drive card's one-line power fact: the range BoardScout estimates from.</summary>
-    public static string DriveFact(DiskFacts facts, bool usb)
+    public static string DriveFact(DiskFacts facts, bool usb, bool ownSupply = false)
     {
-        var (idle, active, sleep, basis) = Figures(facts, usb);
+        var (idle, active, sleep, basis) = Figures(facts, usb, ownSupply);
         return $"About {Watts(idle)} W idle{(sleep is { } s ? $" ({Watts(s)} W asleep)" : "")}, up to {Watts(active)} W busy. " +
                $"An estimate: {char.ToLowerInvariant(basis[0])}{basis[1..]}.";
     }

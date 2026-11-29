@@ -542,7 +542,8 @@ internal static partial class LinuxConnections
                     : "Not reported: the drive or its USB bridge doesn't say whether it spins"));
             }
             if (LinuxPower.Bus(disk) is 17 or 11 or 7 or 1)
-                node.Facts.Add(new("Power (estimate)", PowerBudget.DriveFact(LinuxPower.Facts(disk), disk.Transport == "usb")));
+                node.Facts.Add(new("Power (estimate)", PowerBudget.DriveFact(LinuxPower.Facts(disk), disk.Transport == "usb",
+                    disk.UsbPath is { } bridge && capture.UsbDevices.Any(d => d.SysPath == bridge && d.SelfPowered))));
             if (disk.CacheType is { } cache)
                 node.Facts.Add(new("Write cache", cache.Contains("back", StringComparison.Ordinal)
                     ? "On (write back): unmount before unplugging"
@@ -705,7 +706,7 @@ internal static partial class LinuxConnections
             node.Link = link.Link;
             if (device.Port is { } port)
             {
-                var socket = port.Peer is not null ? " (a USB 3 socket" + (device.SpeedMbps <= 480 ? "; it came in on the socket's USB 2 wires)" : ")") : port.Hub?.SpeedMbps >= 5000 ? " (USB 3)" : " (USB 2)";
+                var socket = port.Peer is not null ? " (a USB 3 socket" + (device.SpeedMbps <= 480 && !companion ? "; it came in on the socket's USB 2 wires)" : ")") : port.Hub?.SpeedMbps >= 5000 ? " (USB 3)" : " (USB 2)";
                 node.Facts.Add(new("Hub port", $"{port.Number}{socket}"));
                 if (port.ConnectType == "hardwired") node.Facts.Add(new("Built in", "Wired to this port inside the computer"));
             }

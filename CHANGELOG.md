@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.16.1 (2026-11-28)
+
+### Fixed
+- A USB hard drive with its own power supply (a desktop drive) is estimated as a 3.5-inch drive, not as a portable one.
+- The USB 2 half of a USB 3 hub no longer says only the socket's USB 2 wires made contact: it is meant to be there.
+
 ## 2.16.0 (2026-11-27)
 
 Sockets, fan headers and liquid coolers.

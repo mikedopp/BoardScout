@@ -521,7 +521,8 @@ internal static partial class ConnectionsService
             else
                 node.Facts.Add(new("Drive type", "Not reported: the drive or its USB bridge doesn't say whether it spins"));
             if (facts is not null && facts.Bus is not (12 or 13 or 14 or 15 or 16))
-                node.Facts.Add(new("Power (estimate)", PowerBudget.DriveFact(facts, facts.Bus == 7)));
+                node.Facts.Add(new("Power (estimate)", PowerBudget.DriveFact(facts, facts.Bus == 7,
+                    facts.Bus == 7 && PowerBudget.UsbDeviceOf(disk)?.Usb?.SelfPowered == true)));
             if (disk.RemovalPolicy is 2 or 3)
                 node.Facts.Add(new("Write caching", disk.RemovalPolicy == 2
                     ? "On (Better performance): use Safely Remove before unplugging"
@@ -616,7 +617,7 @@ internal static partial class ConnectionsService
                 // The number is the half the device came in on, not a USB 2-only socket.
                 node.Facts.Add(new("Hub port", (port.Protocols & 4) != 0
                     ? $"{port.Port} (USB 3 connection)"
-                    : port.SuperSpeedCapable && !port.SuperSpeed
+                    : port.SuperSpeedCapable && !port.SuperSpeed && !companion // a USB 3 hub's USB 2 half is meant to be there
                         ? $"{port.Port} (USB 2 connection: only the socket's USB 2 wires made contact)"
                         : $"{port.Port} (USB 2 connection)"));
                 if (port.PowerMa is { } power)
