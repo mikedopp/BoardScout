@@ -23,6 +23,7 @@ public sealed class OptimizationPlan
     [JsonPropertyName("profileError")] public string? ProfileError { get; set; }
     [JsonPropertyName("eventsLost")] public long EventsLost { get; set; }
     [JsonPropertyName("elevated")] public bool Elevated { get; set; }
+    [JsonPropertyName("canElevate")] public bool CanElevate { get; set; } = true;
     [JsonPropertyName("gatheredMs")] public long GatheredMs { get; set; }
 
     /// <summary>Where the power goes, for the Power section's table.</summary>

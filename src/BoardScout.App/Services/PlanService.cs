@@ -20,6 +20,7 @@ internal static class PlanService
         {
             FormFactor = capture.Firmware.FormFactor,
             Elevated = SystemTelemetryService.IsElevated,
+            CanElevate = !StorePackage.IsPackaged,
             UsbControllers = context.Controllers.Select(c => c.Summary).ToList(),
             Cores = cores.Select(c => new CoreLoadRow
             {

@@ -1093,7 +1093,7 @@ public sealed class MainForm : Form
             {
                 await BuildPlanAsync(measure: true);
             }
-            else if (type == "elevate")
+            else if (type == "elevate" && !StorePackage.IsPackaged)
             {
                 RestartElevated(MeasureArgument);
             }
@@ -2027,6 +2027,7 @@ public sealed class MainForm : Form
 
     private void RestartElevated(string? arguments)
     {
+        if (StorePackage.IsPackaged) return;
         try
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath ?? Application.ExecutablePath)

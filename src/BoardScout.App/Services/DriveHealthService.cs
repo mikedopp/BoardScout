@@ -30,7 +30,9 @@ internal static class DriveHealthService
 
     static DriveHealthService()
     {
-        Analysis.NeedsAdminAdvice = OperatingSystem.IsWindows()
+        Analysis.NeedsAdminAdvice = StorePackage.IsPackaged
+            ? "This reading needs administrator rights, which the Microsoft Store edition does not use."
+            : OperatingSystem.IsWindows()
             ? "Start BoardScout as administrator once (right-click it, Run as administrator) and open the Storage tab; " +
               "that reading is kept, and later readings without admin rights add to it."
             : "Reading a drive's health needs root: run sudo boardscout --drive-health (once, or daily from a timer). " +

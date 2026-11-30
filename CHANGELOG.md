@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.0 (2026-11-29)
+
+### Added
+- Microsoft Store package (`Build-Store.ps1`). The Store edition keeps its data in its package folder and does not offer a restart as administrator.
+
 ## 2.16.1 (2026-11-28)
 
 ### Fixed

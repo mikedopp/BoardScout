@@ -12,6 +12,12 @@ internal static class Program
         // --data DIR comes first: the data folder (settings, scans, the log) is read from BOARDSCOUT_DATA.
         if (Value(args, "--data") is { } data) Environment.SetEnvironmentVariable("BOARDSCOUT_DATA", Path.GetFullPath(data));
 
+        // The Store edition's install folder is read-only: its data lives in the package's folder.
+        // Set here rather than in the driver engine, which is synced from its kit.
+        if (Environment.GetEnvironmentVariable("BOARDSCOUT_DATA") is not { Length: > 0 } && StorePackage.FamilyName is { } family)
+            Environment.SetEnvironmentVariable("BOARDSCOUT_DATA", StorePackage.DataFolder(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), family));
+
         // Without a window: started over SSH by another BoardScout (--agent), or serving the browser dashboard (--serve).
         if (Has(args, "--agent") || Has(args, "--serve"))
             return ServeAsync(args).GetAwaiter().GetResult();

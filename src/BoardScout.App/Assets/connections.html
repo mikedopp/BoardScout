@@ -1795,6 +1795,8 @@ function measureBlock(p,busy){
     const btn=el('button','btn primary',p.drivers?.length?'Measure again (10 s)':'Measure interrupt time per driver (10 s)');
     btn.onclick=measure;row.append(btn);d.append(row);
     d.append(el('div','wanbox','Runs a 10-second Windows kernel trace of interrupts and DPCs, the same events LatencyMon and Windows Performance Analyzer read. Nothing leaves this PC.'));
+  }else if(p.canElevate===false){
+    d.append(el('div','wanbox','Per-driver interrupt timing needs administrator rights, which the Microsoft Store edition does not use. Everything else in this plan works without them.'));
   }else if(state.confirmElevate){
     d.append(el('div','callout warn','BoardScout closes and reopens with administrator rights (Windows asks first), comes back to this plan, and measures for 10 seconds.'));
     const go=el('button','btn primary','Restart as administrator');go.onclick=()=>{state.confirmElevate=false;post({type:'elevate'})};

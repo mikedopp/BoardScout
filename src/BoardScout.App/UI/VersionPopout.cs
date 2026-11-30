@@ -113,7 +113,9 @@ internal sealed class VersionPopout : Panel, IMessageFilter
                 Add(Link("Get PawnIO from pawnio.eu (namazso)  ↗", () => OpenUrl(PawnIoUrl)));
             Add(Detail(sensors.Elevated ? "Administrator: yes" : "Administrator: no",
                 sensors.Elevated ? AppTheme.Good : AppTheme.Warning));
-            if (!sensors.Elevated)
+            if (!sensors.Elevated && BoardScout.Services.StorePackage.IsPackaged)
+                Add(Detail("The Microsoft Store edition runs without administrator rights.", width: PopoutWidth - 44));
+            else if (!sensors.Elevated)
                 Add(Link("Restart BoardScout as administrator", actions.RestartElevated));
         }
         if (sensors.Error is not null)
