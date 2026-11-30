@@ -275,6 +275,7 @@ export function create(stage, canvas, api) {
     const list = [];
     for (const e of S.entries.values()) {
       const t = tagFor(e);
+      if (e.faded && !e.coolerGroup) { if (e.tag) e.tag.hidden = true; continue; }
       if (t.rank < 20 && !near) { if (e.tag) e.tag.hidden = true; continue; }
       anchor.set(e.g.position.x, e.top + e.lift + 5, e.g.position.z).project(camera);
       if (anchor.z > 1 || Math.abs(anchor.x) > 1.05 || Math.abs(anchor.y) > 1.05) { if (e.tag) e.tag.hidden = true; continue; }
@@ -311,6 +312,23 @@ export function create(stage, canvas, api) {
       el.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
       el.style.setProperty('--stem', `${Math.round(Math.max(6, Math.min(bw - 6, x - left)))}px`);
     }
+  }
+
+  const strip = document.createElement('button');
+  strip.type = 'button';
+  strip.className = 'tagbtn';
+  strip.textContent = '\u2715 Remove cooler';
+  strip.hidden = true;
+  strip.onclick = () => api.onRemoveCooler?.();
+  canvas.after(strip);
+  // Beside the processor while a cooler is planned on it.
+  function placeStrip() {
+    const e = [...S.entries.values()].find(x => x.p.kind === 'cpu' && x.p.cooler);
+    if (!e || !S.shown) { strip.hidden = true; return; }
+    anchor.set(e.g.position.x - e.r.w / 2, 20, e.g.position.z).project(camera);
+    strip.hidden = anchor.z > 1 || Math.abs(anchor.x) > 1.05 || Math.abs(anchor.y) > 1.05;
+    const x = (anchor.x + 1) / 2 * S.width, y = (1 - anchor.y) / 2 * S.height;
+    strip.style.transform = `translate(${Math.round(Math.max(4, x - strip.offsetWidth - 6))}px,${Math.round(y - 12)}px)`;
   }
 
   let PARTS = null;
@@ -373,6 +391,7 @@ export function create(stage, canvas, api) {
     S.halo = null;
     S.memLabel = null;
     tags.replaceChildren();
+    strip.hidden = true;
   }
 
   function cardLabel(ctx, w, d, e) {
@@ -488,7 +507,11 @@ export function create(stage, canvas, api) {
       const lid = e.top;
       if (p.cooler) {
         // The planned cooler stands over the processor; its fins glow with the processor's heat like the lid.
-        if (PARTS?.tower) { model('tower', r.w / 272, 1, r.h / 196); e.top = 150; }
+        if (PARTS?.tower) {
+          const liquid = /water|liquid/i.test(p.cooler) && PARTS.aio;
+          e.coolerGroup = model(liquid ? 'aio' : 'tower', r.w / 272, 1, r.h / 196);
+          e.top = liquid ? 70 : 150;
+        }
         else {
           const fins = std('#8b99a8', { metalness: .8, roughness: .35 });
           for (const x of [-r.w * .2, r.w * .2]) { const stack = block(r.w * .24, r.h * .72, 118, 3, fins, 1); stack.position.set(x, 22, 0); g.add(stack); }
@@ -899,8 +922,44 @@ export function create(stage, canvas, api) {
     invalidate();
   }
 
+  // ---- See-through --------------------------------------------------------------------------------------------
+  // A planned cooler turns see-through while the processor is pointed at or pinned. Graphics cards do while an
+  // M.2 drive is held, or with "Look under cards", so the M.2 socket behind a card can be seen and picked.
+  function fade(root, on) {
+    root.traverse(o => {
+      if (!o.isMesh || o.userData.id) return;   // the hit box stays as it is
+      o.userData.cast ??= o.castShadow;
+      for (const m of [].concat(o.material)) {
+        const was = m.userData.solid ??= { transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite };
+        m.transparent = on || was.transparent;
+        m.opacity = on ? Math.min(was.opacity, .14) : was.opacity;
+        m.depthWrite = on ? false : was.depthWrite;
+        m.needsUpdate = true;
+      }
+      o.castShadow = on ? false : o.userData.cast;
+    });
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function updateFades() {
+    const under = S.peek || S.holding === 'nvme';
+    for (const e of S.entries.values()) {
+      const card = e.p.kind === 'gpu' && e.p.zone === 'slots' && !e.p.empty && e.p.id !== S.dragging;
+      const on = e.coolerGroup ? e.p.id === S.hovered || e.p.id === S.selected : !!(card && under);
+      if (on === !!e.faded) continue;
+      e.faded = on;
+      fade(e.coolerGroup || e.g, on);
+    }
+  }
+  // The first part under the ray, looking past a see-through card when something lies behind it.
+  function firstHit(skip) {
+    const found = ray.intersectObjects(S.hits, false).map(h => h.object.userData.id).filter(id => id !== skip);
+    const solid = found.find(id => { const e = S.entries.get(id); return !e.faded || e.coolerGroup; });
+    return solid || found[0] || null;
+  }
+
   // ---- Hover, pin, and the halo -------------------------------------------------------------------------------
   function markSelection() {
+    updateFades();
     for (const e of S.entries.values()) {
       const on = e.p.id === S.selected, over = e.p.id === S.hovered;
       if (e.p.id === S.dragging) continue;
@@ -938,8 +997,7 @@ export function create(stage, canvas, api) {
     if (!box.width || !box.height) return null;
     ndc.set((clientX - box.left) / box.width * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const found = ray.intersectObjects(S.hits, false)[0];
-    return found ? found.object.userData.id : null;
+    return firstHit();
   }
 
   // ---- Drawing -----------------------------------------------------------------------------------------------
@@ -977,6 +1035,7 @@ export function create(stage, canvas, api) {
     }
     renderer.render(scene, camera);
     placeTags();
+    placeStrip();
     if (moving || lifting) invalidate();
     else if ((flowing || pulsing) && !document.hidden) {
       // Flowing traces need a steady trickle of frames, not every one.
@@ -1014,8 +1073,7 @@ export function create(stage, canvas, api) {
     if (!box.width || !box.height) return null;
     ndc.set((clientX - box.left) / box.width * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const found = ray.intersectObjects(S.hits, false).find(h => h.object.userData.id !== skip);
-    return found ? found.object.userData.id : null;
+    return firstHit(skip);
   }
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 2) return;
@@ -1130,6 +1188,7 @@ export function create(stage, canvas, api) {
       S.o = o; S.L = L; S.H = L.height;
       S.routeSpecs = routes.routes; S.labels = routes.labels;
       buildBoard();
+      updateFades();
       if (!S.moved) {
         S.goal = home();
         // First look: start above the board and settle into the tilted view.
@@ -1140,17 +1199,20 @@ export function create(stage, canvas, api) {
     setTelemetry(t) { S.t = t; updateLive(false); },
     setFlow(f) { S.flow = f; updateLive(false); },
     setSelected(id) { S.selected = id; markSelection(); },
+    setHolding(kind) { S.holding = kind; updateFades(); invalidate(); },
+    setPeek(on) { S.peek = on; updateFades(); invalidate(); },
     setTargets(map, over) { S.targets = map; S.over = over; markSelection(); },
     partAt(x, y) { return pickExcept(x, y, S.dragging); },
     setMotion(on) { S.motion = on; if (!on) S.intro = false; updateLive(false); },
     show(on) {
       S.shown = on;
       tags.hidden = !on;
+      if (!on) strip.hidden = true;
       if (on) { S.width = 0; resize(); invalidate(); }
       else { if (S.raf > 0) cancelAnimationFrame(S.raf); S.raf = 0; setHovered(null); }
     },
     zoomBy, reset,
     zoomPercent() { return Math.round(fitDistance(POL) / S.goal.dist * 100); },
-    dispose() { watcher.disconnect(); clear(); tags.remove(); renderer.dispose(); }
+    dispose() { watcher.disconnect(); clear(); tags.remove(); strip.remove(); renderer.dispose(); }
   };
 }

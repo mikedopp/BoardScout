@@ -11,7 +11,8 @@
     { kind: 'gpu', name: 'Graphics card', why: 'Any desktop graphics card, to see which slots can take one.', lanes: 16, spare: true },
     { kind: 'nvme', name: 'M.2 NVMe SSD', why: 'A fast SSD stick, to see which M.2 sockets and slots suit it.', lanes: 4, spare: true },
     { kind: 'dimm', name: 'Memory stick', why: 'One more stick of memory, to see which slots to fill first.', spare: true },
-    { kind: 'disk', name: 'SATA SSD or hard drive', why: 'A 2.5- or 3.5-inch drive on a SATA cable.', spare: true }
+    { kind: 'disk', name: 'SATA SSD or hard drive', why: 'A 2.5- or 3.5-inch drive on a SATA cable.', spare: true },
+    { kind: 'cooler', name: '240 mm water cooler', why: 'A pump on the processor and a radiator in the case.', spare: true }
   ];
 
   const lanesOf = p => p.width || (/x(\d+)/.exec(p.detail || '') ? +/x(\d+)/.exec(p.detail)[1] : null);
@@ -76,7 +77,10 @@
 
     if (c.kind === 'cooler') {
       if (takesWhat !== 'cpu') return { level: 'no', words: 'A cooler goes on the processor.' };
-      return { level: 'best', words: `Sits on the processor. Check it fits inside the case before buying${slot.cooler ? '; it replaces the planned ' + slot.cooler : ''}.` };
+      const room = /water|liquid/i.test(c.name)
+        ? 'The pump sits on the processor. Check the case has room for the radiator before buying'
+        : 'Sits on the processor. Check it fits inside the case before buying';
+      return { level: 'best', words: `${room}${slot.cooler ? '; it replaces the planned ' + slot.cooler : ''}.` };
     }
     if (c.kind === 'cpu') {
       if (takesWhat !== 'cpu') return { level: 'no', words: 'A processor only goes in the socket.' };

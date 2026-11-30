@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.18.1 (2026-11-30)
+
+### Added
+- A 240 mm water cooler among the parts to try in Try upgrades. It has no price.
+- **Remove cooler**, beside the processor in 3D and in the planner panel.
+- **Look under cards** in the 3D planner. Graphics cards also turn see-through while you hold an M.2 drive.
+
+### Changed
+- New 3D models for the tower cooler: dark fins, two lit fans, copper pipes.
+- A planned cooler turns see-through when you point at the processor.
+
+### Fixed
+- In 3D, the M.2 socket behind a graphics card could not be seen or used.
+- New readings arriving during a drag no longer snap the part back: the board redraws after you drop it.
+
 ## 2.18.0 (2026-11-29)
 
 ### Added

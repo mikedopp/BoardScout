@@ -61,7 +61,10 @@ body.no-motion .part .act{animation:none}
 #board3d[hidden],#board[hidden]{display:none}
 #stage.dragging #board3d{cursor:grabbing}
 .tags3d{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.tags3d[hidden],.tag3d[hidden]{display:none}
+.tags3d[hidden],.tag3d[hidden],.tagbtn[hidden]{display:none}
+.tagbtn{position:absolute;left:0;top:0;z-index:2;padding:4px 11px;border-radius:999px;cursor:pointer;
+  font-family:inherit;font-size:12px;font-weight:600;background:rgba(8,20,30,.92);border:1px solid rgba(252,165,165,.6);color:#fecaca}
+.tagbtn:focus-visible{outline:2px solid #6cb8ff;outline-offset:2px}
 .tag3d{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 10px 5px;border-radius:10px;
   background:rgba(7,13,20,.9);border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 16px rgba(0,0,0,.4);white-space:nowrap;line-height:1.25}
 .tag3d b{font-size:12.5px;font-weight:650;color:#f1f5fa;max-width:210px;overflow:hidden;text-overflow:ellipsis}
@@ -171,7 +174,8 @@ ul.notes li{margin:3px 0}
 
 /* ---- Upgrade planner ------------------------------------------------------------------------------ */
 #viewMode .sep{width:1px;height:18px;background:rgba(255,255,255,.14);margin:0 3px}
-#viewMode #planBtn{padding:0 12px}
+#viewMode #planBtn,#viewMode #peekBtn{padding:0 12px}
+#viewMode #peekBtn[hidden]{display:none}
 #viewMode #planBtn[aria-pressed="true"]{background:rgba(16,185,129,.24);color:#c9f5e3}
 .part.fit-best .edge,.part.fit-ok .edge,.part.fit-swap .edge{stroke:#34d399;stroke-width:3;stroke-opacity:1;stroke-dasharray:none}
 .part.fit-slow .edge{stroke:#f59e0b;stroke-width:3;stroke-opacity:1;stroke-dasharray:none}
@@ -235,6 +239,7 @@ ol.steps li.slow::marker{color:var(--w)}
       <button id="view3d" aria-pressed="false">3D</button>
       <span class="sep" aria-hidden="true"></span>
       <button id="planBtn" aria-pressed="false" title="Try parts on this board: move them between slots, or add new ones">Try upgrades</button>
+      <button id="peekBtn" aria-pressed="false" title="See through the graphics cards to the slots behind them" hidden>Look under cards</button>
     </div>
     <div id="fitTip" class="overlay" role="status" hidden></div>
     <div id="legend" class="overlay" aria-hidden="true">
@@ -395,6 +400,9 @@ function layout(parts) {
 // ---- Drawing -----------------------------------------------------------------------------------------
 function render() {
   if (!state.o) return;
+  // Redrawing would take the part out of the hand: wait until it is dropped.
+  if (state.drag) { state.stale = true; return; }
+  state.stale = false;
   const o = planView();
   $('loading').hidden = true;
   const svg = $('board');
@@ -977,6 +985,7 @@ function setupControls() {
   $('view2d').onclick = () => setView('2d', true);
   $('view3d').onclick = () => setView('3d', true);
   $('planBtn').onclick = () => setPlan(!state.plan.on);
+  $('peekBtn').onclick = () => setPeek(!state.plan.peek);
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (state.plan.held) letGo();
@@ -1020,6 +1029,7 @@ function markTargets(src, overId) {
     if (map[g.dataset.id]) g.classList.add('fit-' + map[g.dataset.id]);
     if (overId && g.dataset.id === overId) g.classList.add('over');
   }
+  state.three?.setHolding(src ? contentFor(src)?.kind || null : null);
   state.three?.setTargets(src ? map : null, overId || null);
 }
 function tip(words, level) {
@@ -1074,7 +1084,21 @@ function setPlan(on) {
   state.drag = null;
   if (on && state.selected) { state.selected = null; state.three?.setSelected(null); }
   $('planBtn').setAttribute('aria-pressed', String(on));
+  setPeek(false);
   tip(null);
+  render();
+}
+// "Look under cards": in the planner on the 3D board, where a card stands in front of the socket behind it.
+function setPeek(on) {
+  state.plan.peek = on;
+  $('peekBtn').hidden = !(state.plan.on && state.view === '3d' && state.three);
+  $('peekBtn').setAttribute('aria-pressed', String(on));
+  state.three?.setPeek(on);
+}
+function removeCooler() {
+  const plan = state.plan, all = picks();
+  plan.ops = plan.ops.filter(o => !(o.pick != null && all[o.pick]?.kind === 'cooler'));
+  plan.last = null;
   render();
 }
 function partAtPoint(x, y) {
@@ -1127,7 +1151,7 @@ function startTrayDrag(e, n) {
     if (!moved) return;   // a click: the button holds it
     state.trayDragged = true;
     setTimeout(() => { state.trayDragged = false; }, 0);
-    if (over) drop(src, over); else { state.drag = null; markTargets(null); tip(null); }
+    if (over) drop(src, over); else { state.drag = null; markTargets(null); tip(null); if (state.stale) render(); }
   };
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
@@ -1200,6 +1224,11 @@ function planPanel(box) {
     reset.onclick = () => { plan.ops = []; plan.last = null; render(); };
     actions.append(undo, reset);
   }
+  if ((state.v || o).parts.some(p => p.cooler)) {
+    const strip = el('button', 'btn', 'Remove cooler');
+    strip.onclick = removeCooler;
+    actions.append(strip);
+  }
   const done = el('button', 'btn', 'Back to my PC');
   done.onclick = () => setPlan(false);
   actions.append(done);
@@ -1223,6 +1252,7 @@ function note3d(words) {
 }
 function showView() {
   const three = state.view === '3d' && !!state.three;
+  $('peekBtn').hidden = !(three && state.plan.on);
   $('board').toggleAttribute('hidden', three);
   $('board3d').hidden = !three;
   $('stage').classList.toggle('three', three);
@@ -1234,6 +1264,7 @@ function showView() {
 }
 function fallBack(why) {
   state.view = '2d';
+  state.drag = null;
   if (state.three) { try { state.three.show(false); state.three.dispose(); } catch { /* already gone */ } state.three = null; }
   showView();
   if (state.o) render();
@@ -1257,9 +1288,11 @@ function setView(view, save) {
       canDrag: p => state.plan.on && UpgradePlan.movable(p),
       onDragStart: p => { state.drag = { from: p.id }; markTargets(state.drag); },
       onDragOver: id => { if (!state.drag) return; markTargets(state.drag, id); showFit(state.drag, id && state.v.parts.find(x => x.id === id)); },
+      onRemoveCooler: removeCooler,
       onDrop: (p, id) => { const src = state.drag; if (id && src) drop(src, id); else { state.drag = null; markTargets(null); tip(null); render(); } }
     });
     state.three.setMotion(state.motion);
+    state.three.setPeek(!!state.plan.peek);
     showView();
     if (state.o) render();
   }).catch(err => { console.warn('3D board unavailable', err); state.threeLoading = null; fallBack("The 3D view couldn't start."); });
