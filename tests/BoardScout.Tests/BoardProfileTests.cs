@@ -92,6 +92,63 @@ public class BoardProfileTests
         Assert.StartsWith("Entry-level graphics", result.Parts.Single(p => p.Kind == "gpu").Note);
     }
 
+    [Fact]
+    public void EveryShippedBoardFileReads()
+    {
+        var folder = Path.Combine(AppContext.BaseDirectory, "Assets", "boards");
+        var files = Directory.GetFiles(folder, "*.json");
+        Assert.NotEmpty(files);
+        Assert.Equal(files.Length, BoardProfiles.LoadFolder(folder).Count);
+        Assert.Contains(BoardProfiles.Known, p => p.Name == "ASRock B550M Steel Legend");
+    }
+
+    [Fact]
+    public void ABrokenBoardFileIsLeftOut()
+    {
+        var folder = Directory.CreateTempSubdirectory("boards-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "good.json"), """{ "name": "Test Board", "match": ["TB-1"] }""");
+            File.WriteAllText(Path.Combine(folder, "broken.json"), "{ not json");
+            File.WriteAllText(Path.Combine(folder, "nameless.json"), """{ "match": ["X"] }""");
+            Assert.Equal("Test Board", Assert.Single(BoardProfiles.LoadFolder(folder)).Name);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    // A board written only as data: its CPU slot gets the card, its chipset M.2 shares lanes with SATA ports 3 and 4.
+    [Fact]
+    public void ANewBoardNeedsOnlyItsFile()
+    {
+        var board = BoardProfiles.Parse("""
+            {
+              "name": "Maker Z790 Test", "match": ["Z790 Test"], "socket": "LGA1700", "memoryPrefix": "DDR5_",
+              "m2": [
+                { "id": "m2a", "silk": "M2A", "side": "cpu", "lanes": 4, "detail": "M.2 · CPU" },
+                { "id": "m2b", "silk": "M2B", "side": "chipset", "lanes": 4, "detail": "M.2 · chipset", "shares": ["SATA_3", "SATA_4"] }
+              ],
+              "slots": [ { "id": "x16", "silk": "PCIEX16", "side": "cpu", "lanes": 16, "detail": "PCIe x16 · CPU" } ],
+              "order": ["M2A", "PCIEX16", "M2B"],
+              "sata": { "prefix": "SATA_", "ports": 4 },
+              // comments are allowed
+            }
+            """)!;
+        var parts = BoardProfiles.FromProfile(board, SteelLegendParts(), FanHelp).Parts;
+        var silk = parts.Where(p => p.Silk is not null).ToDictionary(p => p.Silk!);
+
+        Assert.Equal("CT2000P3PSSD8", silk["M2A"].Name);
+        Assert.Equal("WD Blue SN570 1TB", silk["M2B"].Name);
+        Assert.Equal("GeForce RTX 3050", silk["PCIEX16"].Name);
+        Assert.Equal("LGA1700", silk["LGA1700"].Silk);
+        Assert.Equal("DDR5_A1", silk["DDR5_A1"].Silk);
+        Assert.Equal("off", silk["SATA_3"].Tone);
+        Assert.Equal("Shared with M2B", silk["SATA_4"].Detail);
+        Assert.Equal("Lexar 512GB SSD", silk["SATA_1"].Name);
+        Assert.Equal(["M2A", "PCIEX16", "M2B"], parts.Where(p => p.Zone is "m2" or "slots" && p.Silk is not null).Select(p => p.Silk!).ToArray());
+        // No fan headers in the file: the Overview says the headers weren't read, as on any board.
+        Assert.Contains(parts, p => p.Id == "fan-none");
+    }
+
     [Theory]
     [InlineData("NVIDIA GeForce RTX 4090", "High-end")]
     [InlineData("NVIDIA GeForce RTX 3070", "Performance")]

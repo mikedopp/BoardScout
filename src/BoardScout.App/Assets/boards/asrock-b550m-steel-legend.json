@@ -1,0 +1,74 @@
+{
+  "name": "ASRock B550M Steel Legend",
+  "match": ["B550M Steel Legend"],
+  "source": "ASRock B550M Steel Legend user manual: slot layout and the M.2 / SATA sharing table",
+  "socket": "AM4",
+  "chipset": "B550",
+  "memoryPrefix": "DDR4_",
+  "m2": [
+    {
+      "id": "m2-1", "silk": "M2_1", "side": "cpu", "lanes": 4,
+      "detail": "M.2 Key M · x4 · CPU",
+      "note": "Ultra M.2, wired straight to the CPU: the fastest place for an SSD on this board.",
+      "facts": [["Socket", "M.2 Key M"], ["Lanes", "x4 from the CPU"]]
+    },
+    {
+      "id": "m2-2", "silk": "M2_2", "side": "chipset", "lanes": 2,
+      "detail": "M.2 Key M · PCIe 3.0 x2 · chipset",
+      "note": "Hyper M.2: two PCIe 3.0 lanes from the chipset. A drive here turns SATA3_5 and SATA3_6 off.",
+      "usedNote": "Hyper M.2: two PCIe 3.0 lanes from the chipset, about half what a fast NVMe drive can use. It shares lanes with SATA3_5 and SATA3_6, so those two ports are off.",
+      "facts": [["Socket", "M.2 Key M"], ["Lanes", "PCIe 3.0 x2 from the chipset"], ["Shares", "SATA3_5 and SATA3_6"]],
+      "shares": ["SATA3_5", "SATA3_6"]
+    },
+    {
+      "id": "m2-3", "silk": "M2_3", "side": "chipset", "key": "E",
+      "detail": "M.2 Key E · Wi-Fi and Bluetooth",
+      "note": "M2_3 is a Key E socket for a Wi-Fi and Bluetooth card (type 2230). It can't take an SSD.",
+      "facts": [["Socket", "M.2 Key E, type 2230"], ["Takes", "Wi-Fi and Bluetooth cards only"]]
+    }
+  ],
+  "slots": [
+    {
+      "id": "pcie1", "silk": "PCIE1", "side": "cpu", "lanes": 16,
+      "detail": "PCIe x16 · CPU",
+      "note": "The full-length slot wired straight to the CPU, for a graphics card.",
+      "usedNote": "In PCIE1, the full-length slot wired straight to the CPU.", "usedNoteMode": "before",
+      "facts": [["Lanes", "x16 from the CPU"]]
+    },
+    {
+      "id": "pcie2", "silk": "PCIE2", "side": "chipset", "lanes": 1,
+      "detail": "PCIe 3.0 x1 · chipset",
+      "note": "One PCIe 3.0 lane: right for a sound, USB, capture, or network card, too narrow for fast storage.",
+      "usedNoteMode": "keep",
+      "facts": [["Lanes", "PCIe 3.0 x1 from the chipset"]]
+    },
+    {
+      "id": "pcie3", "silk": "PCIE3", "side": "chipset", "lanes": 4,
+      "detail": "PCIe 3.0 x4 in an x16 slot · chipset",
+      "note": "The lower full-length slot, with four PCIe 3.0 lanes from the chipset: the best spot for one more NVMe drive on an adapter card. Cards that hold several drives need bifurcation, which this board doesn't offer.",
+      "usedNoteMode": "ifNone",
+      "facts": [["Lanes", "PCIe 3.0 x4 from the chipset"], ["Slot", "Full length (x16)"]]
+    }
+  ],
+  "order": ["M2_1", "PCIE1", "PCIE2", "M2_3", "M2_2", "PCIE3"],
+  "sata": { "prefix": "SATA3_", "ports": 6, "side": "chipset" },
+  "fanHeaders": ["CPU_FAN", "CPU/WP", "CHA_1", "CHA_2", "CHA_3", "CHA_4"],
+  "headers": [
+    ["USB3", "Front-panel USB 3 ports"],
+    ["USB2", "Front-panel USB 2 ports"],
+    ["F_AUDIO", "Front-panel headphone and microphone jacks"],
+    ["PANEL", "The case's power and reset buttons and lights"],
+    ["RGB", "12 V RGB light strips"],
+    ["ARGB", "5 V addressable RGB light strips"]
+  ],
+  "rearIo": {
+    "detail": "DP · HDMI · USB-C · USB-A · 2.5G LAN · audio",
+    "facts": [["Video", "DisplayPort and HDMI, from the CPU's graphics"], ["USB", "USB-C and USB-A"], ["Network", "2.5 Gb Ethernet"], ["Audio", "Jacks on the back panel"]],
+    "note": "The ports on the back of the PC. The video outputs only work with a CPU that has graphics built in."
+  },
+  "notes": [
+    { "text": "M2_3 is for a Wi-Fi and Bluetooth card only; it can't take an SSD." },
+    { "when": "M2_2", "used": "M2_2 holds a drive, so SATA3_5 and SATA3_6 are off: they share lanes.", "empty": "A drive in M2_2 turns SATA3_5 and SATA3_6 off: they share lanes." },
+    { "text": "PCIE3 is the best spot for one more NVMe drive, on an adapter card." }
+  ]
+}
