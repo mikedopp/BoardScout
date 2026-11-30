@@ -169,7 +169,9 @@ function factTemp(p) {
 }
 
 // ---- The view -------------------------------------------------------------------------------------------------
-// api: { W, colorOf, sideOf, lanesOf, statusOf, onHover(p), onLeave(p), onSelect(p), onBackground(), onFail(why) }
+// api: { W, colorOf, sideOf, lanesOf, statusOf, onHover(p), onLeave(p), onSelect(p), onBackground(), onFail(why) }, and for
+// the upgrade planner: canDrag(p), onDragStart(p), onDragOver(id), onDrop(p, id). A part that can be dragged lifts
+// off the board and follows the pointer; the page says what fits where (setTargets) and rebuilds the board after.
 export function create(stage, canvas, api) {
   const W = api.W;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -232,8 +234,9 @@ export function create(stage, canvas, api) {
     o: null, L: null, H: 720, board: null, entries: new Map(), hits: [], routes: [], memLabel: null,
     t: null, flow: null, selected: null, hovered: null, motion: true, shown: false, raf: 0, last: 0, lastFlow: 0,
     cam: { az: AZ, pol: POL, dist: 1800, tx: 0, tz: 0 }, goal: { az: AZ, pol: POL, dist: 1800, tx: 0, tz: 0 },
-    moved: false, intro: true, halo: null, width: 0, height: 0, focusIndex: -1
+    moved: false, intro: true, halo: null, width: 0, height: 0, focusIndex: -1, targets: null, over: null, dragging: null
   };
+  const PLAN_GREEN = new THREE.Color('#34d399'), PLAN_AMBER = new THREE.Color('#f59e0b'), PLAN_DIM = new THREE.Color('#2a3542');
 
   // Names and live readings ride above the parts as flat tags that always face the reader: text painted on a
   // tilted part is small and skewed, a tag is not. The parts that carry a reading always show theirs; the rest
@@ -255,6 +258,10 @@ export function create(stage, canvas, api) {
     else if (p.kind === 'cooler') rank = 60;
     else if (empty) title = `${p.silk ? p.silk + ' · ' : ''}${p.tone === 'off' ? 'Off' : 'Open'}`;
     else if (p.silk && p.silk !== p.name && p.zone !== 'io') title = `${p.silk} · ${p.name}`;
+    if (p.plan === 'new') { title = 'New · ' + title; rank = Math.max(rank, 75); }
+    else if (p.plan === 'moved') { title = 'Moved · ' + title; rank = Math.max(rank, 72); }
+    if (p.cooler && p.kind === 'cpu') value = value ? `${value} · ${p.cooler}` : p.cooler;
+    if (S.targets && S.over === p.id) rank = 95;
     if (e.busy) rank = Math.max(rank, 65);
     if (p.tone === 'warn') rank = Math.max(rank, 60);
     if (p.id === S.hovered) rank = 90;
@@ -435,7 +442,10 @@ export function create(stage, canvas, api) {
     const face = (tint = .1, opts) => std(new THREE.Color('#101d2b').lerp(base, tint), opts);
     const radius = p.kind === 'cpu' ? 16 : p.kind === 'dimm' ? 4 : p.kind === 'header' || p.kind === 'fan' ? 7 : 10;
 
-    e.rim = std(accent, { emissive: accent, emissiveIntensity: e.rimBase, transparent: empty, opacity: empty ? .75 : 1 });
+    const planned = p.plan === 'new' || p.plan === 'moved';
+    e.rimColor = planned ? PLAN_GREEN.clone() : accent.clone();
+    if (planned) e.rimBase = .9;
+    e.rim = std(e.rimColor, { emissive: e.rimColor, emissiveIntensity: e.rimBase, transparent: empty, opacity: empty ? .75 : 1 });
     const rimMesh = block(r.w + 3.2, r.h + 3.2, 1.4, radius + 1.6, e.rim, .3);
     rimMesh.castShadow = false;
     g.add(rimMesh);
@@ -475,6 +485,20 @@ export function create(stage, canvas, api) {
         e.glow.push(lid);
         e.top = 21;
       }
+      const lid = e.top;
+      if (p.cooler) {
+        // The planned cooler stands over the processor; its fins glow with the processor's heat like the lid.
+        if (PARTS?.tower) { model('tower', r.w / 272, 1, r.h / 196); e.top = 150; }
+        else {
+          const fins = std('#8b99a8', { metalness: .8, roughness: .35 });
+          for (const x of [-r.w * .2, r.w * .2]) { const stack = block(r.w * .24, r.h * .72, 118, 3, fins, 1); stack.position.set(x, 22, 0); g.add(stack); }
+          const fan = block(18, r.h * .66, 104, 6, std('#4a3426', { roughness: .6 }), 2);
+          fan.position.set(0, 26, 0);
+          g.add(fan);
+          e.glow.push(fins);
+          e.top = 140;
+        }
+      }
       top(decal(iw, ih, (ctx, w, h) => {
         ctx.textAlign = 'center';
         if (p.silk) { ctx.font = `10px ${MONO}`; ctx.fillStyle = SILK; ctx.textAlign = 'right'; ctx.fillText(p.silk, w - 12, 14); ctx.textAlign = 'center'; }
@@ -484,12 +508,12 @@ export function create(stage, canvas, api) {
         ctx.fillText(fitText(ctx, p.detail || '', w - 24), w / 2, h / 2 - 1);
         ctx.font = `600 12.5px ${FONT}`; ctx.fillStyle = '#9fd2ff';
         ctx.fillText(fitText(ctx, e.live, w - 24), w / 2, h / 2 + 22);
-        const load = Math.max(0, Math.min(1, (S.t?.cpu ?? S.flow?.cpu ?? 0) / 100));
+        const load = p.plan === 'new' ? 0 : Math.max(0, Math.min(1, (S.t?.cpu ?? S.flow?.cpu ?? 0) / 100));
         pill(ctx, 18, h - 22, w - 36, 5, 2.5); ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fill();
         if (load > 0) { pill(ctx, 18, h - 22, (w - 36) * load, 5, 2.5); ctx.fillStyle = '#3d9eff'; ctx.fill(); }
         ctx.beginPath(); ctx.moveTo(8, h - 20); ctx.lineTo(8, h - 8); ctx.lineTo(20, h - 8); ctx.closePath();
         ctx.fillStyle = 'rgba(201,162,39,.7)'; ctx.fill();
-      }), e.top + .3);
+      }), lid + .3);
     } else if (p.kind === 'dimm' || (p.zone === 'memory' && r.h > 120)) {
       if (PARTS) model('dimm_slot', 1, 1, r.h / 198);
       else {
@@ -830,7 +854,8 @@ export function create(stage, canvas, api) {
     for (const e of S.entries.values()) {
       const p = e.p;
       let live = e.live, temp = e.temp, busy = false;
-      if (p.kind === 'cpu' && t) {
+      if (p.plan === 'new') live = '';
+      else if (p.kind === 'cpu' && t) {
         live = `${Math.round(t.cpu)}% load${t.cpuTemp != null ? ` · ${Math.round(t.cpuTemp)}°C` : ''}${t.cpuWatts != null ? ` · ${Math.round(t.cpuWatts)} W` : ''}`;
         temp = t.cpuTemp ?? null;
       } else if (p.kind === 'chipset' && t) {
@@ -878,8 +903,17 @@ export function create(stage, canvas, api) {
   function markSelection() {
     for (const e of S.entries.values()) {
       const on = e.p.id === S.selected, over = e.p.id === S.hovered;
+      if (e.p.id === S.dragging) continue;
       e.liftGoal = on ? 7 : over ? 4 : 0;
       e.rim.emissiveIntensity = on ? 1.7 : over ? 1.2 : e.rimBase;
+      const level = S.targets?.[e.p.id];
+      const color = !S.targets || !level ? e.rimColor : level === 'no' ? PLAN_DIM : level === 'slow' ? PLAN_AMBER : PLAN_GREEN;
+      e.rim.color.copy(color);
+      e.rim.emissive.copy(color);
+      if (S.targets && level && level !== 'no') {
+        e.rim.emissiveIntensity = e.p.id === S.over ? 3 : 1.8;
+        if (e.p.id === S.over) e.liftGoal = 6;
+      } else if (S.targets && level === 'no') e.rim.emissiveIntensity = .08;
     }
     const sel = S.selected && S.entries.get(S.selected);
     if (S.halo) {
@@ -967,15 +1001,52 @@ export function create(stage, canvas, api) {
 
   // ---- Mouse, touch, keys --------------------------------------------------------------------------------------
   let drag = null;
+  const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), onFloor = new THREE.Vector3();
+  function floorAt(clientX, clientY) {
+    const box = canvas.getBoundingClientRect();
+    ndc.set((clientX - box.left) / box.width * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray.ray.intersectPlane(floorPlane, onFloor) ? onFloor.clone() : null;
+  }
+  // The part under the pointer, leaving out the one being carried.
+  function pickExcept(clientX, clientY, skip) {
+    const box = canvas.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
+    ndc.set((clientX - box.left) / box.width * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const found = ray.intersectObjects(S.hits, false).find(h => h.object.userData.id !== skip);
+    return found ? found.object.userData.id : null;
+  }
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 && e.button !== 2) return;
     drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey, moved: false, id: e.pointerId };
+    if (e.button === 0 && !e.shiftKey && api.canDrag) {
+      const id = pick(e.clientX, e.clientY), entry = id && S.entries.get(id);
+      if (entry && api.canDrag(entry.p)) drag.part = id;
+    }
     try { canvas.setPointerCapture(e.pointerId); } catch { /* fine */ }
   });
   canvas.addEventListener('pointermove', e => {
     if (!drag) { setHovered(pick(e.clientX, e.clientY)); return; }
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    if (drag.part) {
+      // Carry the part: it lifts off the board and follows the pointer over it.
+      const e2 = S.entries.get(drag.part), at = floorAt(e.clientX, e.clientY);
+      if (!drag.moved) {
+        drag.moved = true;
+        S.dragging = drag.part;
+        drag.offset = at ? { x: e2.g.position.x - at.x, z: e2.g.position.z - at.z } : { x: 0, z: 0 };
+        e2.liftGoal = 46;
+        stage.classList.add('dragging');
+        api.onDragStart?.(e2.p);
+      }
+      if (at) { e2.g.position.x = at.x + drag.offset.x; e2.g.position.z = at.z + drag.offset.z; renderer.shadowMap.needsUpdate = true; }
+      const over = pickExcept(e.clientX, e.clientY, drag.part);
+      if (over !== drag.over) { drag.over = over; api.onDragOver?.(over); }
+      invalidate();
+      return;
+    }
     drag.moved = true;
     S.moved = true; S.intro = false;
     stage.classList.add('dragging');
@@ -996,6 +1067,12 @@ export function create(stage, canvas, api) {
     drag = null;
     stage.classList.remove('dragging');
     try { canvas.releasePointerCapture(was.id); } catch { /* fine */ }
+    if (was.part && was.moved) {
+      const entry = S.entries.get(was.part);
+      S.dragging = null;
+      api.onDrop?.(entry.p, e.type === 'pointercancel' ? null : was.over || null);
+      return;
+    }
     if (was.moved || e.type === 'pointercancel' || e.button !== 0) return;
     const id = pick(e.clientX, e.clientY);
     if (id) api.onSelect(S.entries.get(id).p); else api.onBackground();
@@ -1063,6 +1140,8 @@ export function create(stage, canvas, api) {
     setTelemetry(t) { S.t = t; updateLive(false); },
     setFlow(f) { S.flow = f; updateLive(false); },
     setSelected(id) { S.selected = id; markSelection(); },
+    setTargets(map, over) { S.targets = map; S.over = over; markSelection(); },
+    partAt(x, y) { return pickExcept(x, y, S.dragging); },
     setMotion(on) { S.motion = on; if (!on) S.intro = false; updateLive(false); },
     show(on) {
       S.shown = on;

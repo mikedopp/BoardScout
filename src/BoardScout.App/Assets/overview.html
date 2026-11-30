@@ -169,6 +169,44 @@ ul.notes li{margin:3px 0}
 .foot{margin-top:auto;padding-top:16px;color:var(--tm);font-size:11.5px}
 .hint{color:var(--tm);font-size:11.5px;margin-top:12px}
 
+/* ---- Upgrade planner ------------------------------------------------------------------------------ */
+#viewMode .sep{width:1px;height:18px;background:rgba(255,255,255,.14);margin:0 3px}
+#viewMode #planBtn{padding:0 12px}
+#viewMode #planBtn[aria-pressed="true"]{background:rgba(16,185,129,.24);color:#c9f5e3}
+.part.fit-best .edge,.part.fit-ok .edge,.part.fit-swap .edge{stroke:#34d399;stroke-width:3;stroke-opacity:1;stroke-dasharray:none}
+.part.fit-slow .edge{stroke:#f59e0b;stroke-width:3;stroke-opacity:1;stroke-dasharray:none}
+.part.fit-no{opacity:.32}
+.part.over .edge{stroke-width:5}
+.part.lifted{opacity:.9;pointer-events:none;filter:drop-shadow(0 18px 18px rgba(0,0,0,.55))}
+.part.movable{cursor:grab}
+.part .newtag{fill:#34d399}
+#fitTip{left:50%;top:52px;transform:translateX(-50%);max-width:min(620px,80%);white-space:normal;border-radius:14px;padding:7px 14px;font-size:13px;color:var(--t);pointer-events:none}
+#fitTip[hidden]{display:none}
+#fitTip b{margin-right:6px}
+#fitTip.best b,#fitTip.ok b,#fitTip.swap b{color:#6ee7b7}
+#fitTip.slow b{color:#fcd34d}
+#fitTip.no b{color:#fca5a5}
+.ghost{position:fixed;left:0;top:0;z-index:20;pointer-events:none;padding:7px 12px;border-radius:12px;font-size:13px;font-weight:600;
+  background:rgba(7,13,20,.94);border:1px solid #34d399;box-shadow:0 12px 28px rgba(0,0,0,.5);white-space:nowrap}
+.tray{display:grid;gap:6px}
+.tray .item{display:grid;grid-template-columns:30px 1fr auto;gap:1px 10px;align-items:center;text-align:left;width:100%;cursor:grab;padding:8px 10px;border-radius:12px;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);touch-action:none;user-select:none}
+.tray .item:hover{background:rgba(255,255,255,.07)}
+.tray .item.held{border-color:#34d399;background:rgba(16,185,129,.1)}
+.tray .item[aria-disabled="true"]{opacity:.45;cursor:default}
+.tray .item svg{grid-row:span 2}
+.tray .item b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tray .item small{grid-column:2;color:var(--ts);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tray .item .price{grid-row:span 2;color:#6ee7b7;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.verdict{margin:8px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035)}
+.verdict.best,.verdict.ok,.verdict.swap{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.08)}
+.verdict.slow{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.08)}
+.verdict.no{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08)}
+ol.steps{margin:0;padding-left:20px;font-size:12.5px;color:#d5e1ee}
+ol.steps li{margin:4px 0}
+ol.steps .p{color:#6ee7b7;font-variant-numeric:tabular-nums}
+ol.steps li.slow::marker{color:var(--w)}
+
 @media (max-width:980px){
   body{overflow:auto}
   #app{grid-template-columns:minmax(0,1fr);height:auto}
@@ -182,6 +220,7 @@ ul.notes li{margin:3px 0}
   #viewMode button[aria-pressed="true"]{outline:2px solid Highlight}
 }
 </style>
+<script src="vendor/plan/upgrade.js"></script>
 </head>
 <body>
 <div id="app">
@@ -194,7 +233,10 @@ ul.notes li{margin:3px 0}
     <div id="viewMode" class="overlay" role="group" aria-label="Board view">
       <button id="view2d" aria-pressed="true">2D</button>
       <button id="view3d" aria-pressed="false">3D</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button id="planBtn" aria-pressed="false" title="Try parts on this board: move them between slots, or add new ones">Try upgrades</button>
     </div>
+    <div id="fitTip" class="overlay" role="status" hidden></div>
     <div id="legend" class="overlay" aria-hidden="true">
       <span><i style="background:var(--cpu)"></i>CPU lanes</span>
       <span><i style="background:var(--chip)"></i>Chipset lanes</span>
@@ -224,7 +266,8 @@ function sv(tag, attrs, parent) {
   if (parent) parent.append(e);
   return e;
 }
-const state = { o: null, t: null, flow: null, selected: null, hovered: null, zoom: 1, panX: 0, panY: 0, motion: true, height: 720, platform: 'windows', view: '2d', three: null, threeLoading: null };
+const state = { o: null, v: null, t: null, flow: null, selected: null, hovered: null, zoom: 1, panX: 0, panY: 0, motion: true, height: 720, platform: 'windows', view: '2d', three: null, threeLoading: null,
+  plan: { on: false, ops: [], held: null, last: null, steps: [], out: [] } };
 
 // ---- Talking to the host: the Windows app, or the dashboard shell around this frame --------------------
 const host = {
@@ -325,7 +368,7 @@ function layout(parts) {
   let sy = Math.max(cy, 300) + 52;
   const slots = parts.filter(p => p.zone === 'm2' || p.zone === 'slots');
   for (const p of slots) {
-    const lanes = lanesOf(p) || 4;
+    const lanes = p.span || lanesOf(p) || 4;
     const w = p.kind === 'wifi' ? 250 : lanes >= 16 ? 540 : lanes >= 8 ? 470 : lanes >= 4 ? 410 : lanes >= 2 ? 340 : 270;
     pos.set(p.id, { x: 330, y: sy, w, h: 50 });
     sy += 62;
@@ -351,8 +394,8 @@ function layout(parts) {
 
 // ---- Drawing -----------------------------------------------------------------------------------------
 function render() {
-  const o = state.o;
-  if (!o) return;
+  if (!state.o) return;
+  const o = planView();
   $('loading').hidden = true;
   const svg = $('board');
   svg.replaceChildren();
@@ -409,7 +452,8 @@ function render() {
   if (state.t) renderTelemetry();
   if (state.flow) renderFlow();
   const keep = state.selected && o.parts.find(p => p.id === state.selected);
-  if (keep) inspect(keep); else { state.selected = null; summary(); }
+  if (keep && !state.plan.on) inspect(keep); else { state.selected = null; summary(); }
+  if (state.plan.held) markTargets(state.plan.held);
 }
 
 function drawTraces(g, L) {
@@ -450,7 +494,7 @@ function traceRoutes(L) {
     else if (chip) path(`M${chip.x},${chip.y + chip.h - 22} H${chip.x - 22} V${mid} H${r.x + r.w}`, color, p.empty ? null : p.id, !p.empty);
   }
   // SATA ports hang off the chipset along the board's right edge.
-  if (chip) for (const p of L.chip ? state.o.parts.filter(p => p.zone === 'sata') : []) {
+  if (chip) for (const p of L.chip ? (state.v || state.o).parts.filter(p => p.zone === 'sata') : []) {
     const r = L.pos.get(p.id);
     const color = p.empty ? '#4a6080' : '#fb923c';
     path(`M${chip.x + chip.w},${chip.y + 30} H${W - 36} V${r.y + r.h / 2} H${r.x + r.w}`, color, p.empty ? null : p.id, !p.empty && !!p.live);
@@ -506,6 +550,18 @@ function drawPart(layer, p, r) {
     sv('circle', { cx: r.w - 9, cy: 9, r: 3.6, fill: '#f59e0b' }, g);
   }
   sv('circle', { class: 'act', cx: 8, cy: r.h - 8, r: 2.6, fill: '#5eead4' }, g);
+  if (p.plan === 'new' || p.plan === 'moved') {
+    // A planned part: a small "NEW" or "MOVED" flag on its corner.
+    const word = p.plan === 'new' ? 'NEW' : 'MOVED';
+    const fw = word.length * 7.4 + 12;
+    sv('rect', { x: r.w - fw - 4, y: -9, width: fw, height: 17, rx: 8.5, fill: p.plan === 'new' ? '#065f46' : '#1e3a5f', stroke: p.plan === 'new' ? '#34d399' : '#7cc4ff' }, g);
+    text(g, r.w - 4 - fw / 2, 3.5, word, { class: 'silk', 'font-size': 10, 'text-anchor': 'middle', fill: p.plan === 'new' ? '#a7f3d0' : '#cfe6ff' });
+  }
+  if (p.cooler) drawCooler(g, p, r);
+  if (state.plan.on && UpgradePlan.movable(p)) {
+    g.classList.add('movable');
+    g.addEventListener('pointerdown', e => startPartDrag(e, p, g, r));
+  }
   g.addEventListener('mouseenter', () => hover(p));
   g.addEventListener('mouseleave', () => unhover(p));
   g.addEventListener('focus', () => hover(p));
@@ -548,9 +604,19 @@ function drawCpu(g, p, r) {
   if (p.silk) text(g, r.w - 22, 34, p.silk, { class: 'silk', 'text-anchor': 'end', 'font-size': 10 });
   text(g, r.w / 2, r.h / 2 - 18, p.name, { 'font-size': 18, 'font-weight': 650, fill: '#f1f5fa', 'text-anchor': 'middle' }, r.w - 52);
   text(g, r.w / 2, r.h / 2 + 4, p.detail || '', { 'font-size': 12.5, fill: '#8a9bb2', 'text-anchor': 'middle' }, r.w - 52);
-  text(g, r.w / 2, r.h / 2 + 30, '', { 'font-size': 12.5, fill: '#8fcbff', 'text-anchor': 'middle', id: 'cpuLive' });
+  text(g, r.w / 2, r.h / 2 + 30, '', { 'font-size': 12.5, fill: '#8fcbff', 'text-anchor': 'middle', id: p.plan === 'new' ? null : 'cpuLive' });
   sv('rect', { x: 34, y: r.h - 42, width: r.w - 68, height: 5, rx: 2.5, fill: 'rgba(255,255,255,.08)' }, g);
-  sv('rect', { x: 34, y: r.h - 42, width: 0, height: 5, rx: 2.5, fill: '#3d9eff', id: 'cpuBar', 'data-w': r.w - 68 }, g);
+  sv('rect', { x: 34, y: r.h - 42, width: 0, height: 5, rx: 2.5, fill: '#3d9eff', id: p.plan === 'new' ? null : 'cpuBar', 'data-w': r.w - 68 }, g);
+}
+
+// A tower cooler planned on the processor: a fan seen from above, at the socket's corner.
+function drawCooler(g, p, r) {
+  const cx = r.w - 58, cy = 58, rad = 40;
+  sv('rect', { x: cx - rad - 8, y: cy - rad - 8, width: rad * 2 + 16, height: rad * 2 + 16, rx: 10, fill: '#0c141d', stroke: '#34d399', 'stroke-width': 1.4 }, g);
+  sv('circle', { cx, cy, r: rad, fill: '#16212d', stroke: 'rgba(255,255,255,.18)' }, g);
+  for (let i = 0; i < 7; i++) sv('path', { d: `M${cx},${cy} q12,-10 6,-${rad - 4} q-10,8 -6,${rad - 4}z`, fill: '#5b7088', transform: `rotate(${i * 51.4} ${cx} ${cy})` }, g);
+  sv('circle', { cx, cy, r: 9, fill: '#7a5a3a' }, g);
+  text(g, cx, cy + rad + 22, p.cooler, { 'font-size': 10.5, fill: '#a7f3d0', 'text-anchor': 'middle' }, rad * 2 + 40);
 }
 
 function drawChipset(g, p, r) {
@@ -570,14 +636,20 @@ function drawDimm(g, p, r, color, empty) {
 }
 
 // ---- Inspector ------------------------------------------------------------------------------------------
-function hover(p) { state.hovered = p.id; if (!state.selected) inspect(p); }
+function hover(p) {
+  state.hovered = p.id;
+  if (state.plan.on) { if (state.plan.held) showFit(state.plan.held, p); return; }
+  if (!state.selected) inspect(p);
+}
 function unhover(p) {
   if (state.hovered !== p.id) return;
   state.hovered = null;
   clearTimeout(state.leaveTimer);
+  if (state.plan.on) { if (!state.drag) showFit(null); return; }
   state.leaveTimer = setTimeout(() => { if (!state.selected && !state.hovered) summary(); }, 140);
 }
 function select(p) {
+  if (state.plan.on) { planClick(p); return; }
   state.selected = state.selected === p.id ? null : p.id;
   for (const g of document.querySelectorAll('#board .part')) g.classList.toggle('sel', g.dataset.id === state.selected);
   state.three?.setSelected(state.selected);
@@ -649,6 +721,7 @@ function summary() {
   box.replaceChildren();
   state.inspected = null;
   if (!o) { box.append(el('div', 'eyebrow', 'This PC'), el('h2', null, 'Reading this computer…')); return; }
+  if (state.plan.on) { planPanel(box); return; }
   box.append(el('div', 'eyebrow', 'This PC'), el('h2', null, 'At a glance'));
 
   const warnParts = o.parts.filter(p => p.tone === 'warn');
@@ -782,7 +855,7 @@ function renderTelemetry() {
       if (cooler) label.textContent = cooler.line;
     }
   }
-  const gpu = state.o.parts.find(p => p.kind === 'gpu' && p.zone === 'slots');
+  const gpu = (state.v || state.o).parts.find(p => p.kind === 'gpu' && p.zone === 'slots' && p.plan !== 'new');
   if (gpu && (t.gpuTemp != null || t.gpuWatts != null)) {
     const label = document.querySelector(`#board .part[data-id="${CSS.escape(gpu.id)}"] .live`);
     if (label) label.textContent = [t.gpuTemp != null ? `${Math.round(t.gpuTemp)}°C` : null, t.gpuWatts != null ? `${Math.round(t.gpuWatts)} W` : null].filter(Boolean).join(' · ');
@@ -893,14 +966,245 @@ function setupControls() {
     applyTransform();
   });
   window.addEventListener('pointerup', () => { drag = null; stage.classList.remove('dragging'); setTimeout(() => { state.dragMoved = false; }, 0); });
-  svg.addEventListener('click', e => { if (!e.target.closest('.part') && !state.dragMoved && state.selected) unpin(); });
+  svg.addEventListener('click', e => {
+    if (e.target.closest('.part') || state.dragMoved) return;
+    if (state.plan.held) letGo(); else if (state.selected) unpin();
+  });
   svg.addEventListener('dblclick', e => { if (!e.target.closest('.part')) resetView(); });
   $('zoomIn').onclick = () => state.view === '3d' ? state.three?.zoomBy(1.2) : zoomBy(1.2);
   $('zoomOut').onclick = () => state.view === '3d' ? state.three?.zoomBy(1 / 1.2) : zoomBy(1 / 1.2);
   $('zoomReset').onclick = () => state.view === '3d' ? state.three?.reset() : resetView();
   $('view2d').onclick = () => setView('2d', true);
   $('view3d').onclick = () => setView('3d', true);
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.selected) unpin(); });
+  $('planBtn').onclick = () => setPlan(!state.plan.on);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (state.plan.held) letGo();
+    else if (state.selected) unpin();
+  });
+}
+
+// ---- Upgrade planner ------------------------------------------------------------------------------------------
+// "Try upgrades" turns the board into a workbench: parts can be picked up and dropped in another slot, and parts
+// from the tray (the planner's suggestions, and spares anyone can try) dropped onto the board. Every slot says
+// whether the part fits, runs slower there, or won't go in. The plan is a list of moves replayed over the real
+// parts (vendor/plan/upgrade.js), so both the 2D and the 3D board draw it. Nothing touches the computer.
+const FIT_WORD = { best: 'Best spot', ok: 'Fits', swap: 'Swaps', slow: 'Fits, but slower', no: "Won't fit", info: '' };
+function picks() { return [...(state.o?.upgrades || []), ...UpgradePlan.SPARES]; }
+function planView() {
+  const o = state.o, plan = state.plan;
+  if (!plan.on || !plan.ops.length) { plan.steps = []; plan.out = []; state.v = o; return o; }
+  const r = UpgradePlan.apply(o.parts, plan.ops, picks());
+  plan.steps = r.steps; plan.out = r.out;
+  state.v = { ...o, parts: r.parts };
+  return state.v;
+}
+function contentFor(src) {
+  if (!src) return null;
+  if (src.pick != null) { const pick = picks()[src.pick]; return pick ? UpgradePlan.pickContent(pick) : null; }
+  const part = (state.v || state.o).parts.find(p => p.id === src.from);
+  return part ? { ...UpgradePlan.contentOf(part), fromId: part.id } : null;
+}
+function fitFor(src, id) {
+  const parts = (state.v || state.o).parts, slot = id && parts.find(p => p.id === id), c = contentFor(src);
+  return slot && c ? { slot, f: UpgradePlan.fit(c, slot, parts) } : null;
+}
+function markTargets(src, overId) {
+  const map = {};
+  if (src) {
+    const parts = (state.v || state.o).parts, c = contentFor(src);
+    if (c) for (const p of parts) { const f = UpgradePlan.fit(c, p, parts); if (f) map[p.id] = f.level; }
+  }
+  for (const g of document.querySelectorAll('#board .part')) {
+    g.classList.remove('fit-best', 'fit-ok', 'fit-swap', 'fit-slow', 'fit-no', 'over');
+    if (map[g.dataset.id]) g.classList.add('fit-' + map[g.dataset.id]);
+    if (overId && g.dataset.id === overId) g.classList.add('over');
+  }
+  state.three?.setTargets(src ? map : null, overId || null);
+}
+function tip(words, level) {
+  const box = $('fitTip');
+  box.replaceChildren();
+  box.className = 'overlay ' + (level || '');
+  if (!words) { box.hidden = true; return; }
+  if (level && FIT_WORD[level]) box.append(el('b', null, FIT_WORD[level]));
+  box.append(words);
+  box.hidden = false;
+}
+function showFit(src, p) {
+  const hit = src && p && fitFor(src, p.id);
+  if (hit?.f) tip(`${p.silk || p.detail || p.name}: ${hit.f.words}`, hit.f.level);
+  else if (state.plan.held) tip(holdWords(state.plan.held));
+  else tip(null);
+}
+function holdWords(src) {
+  const c = contentFor(src);
+  return c ? `Holding ${c.name}. Click where it goes, or press Esc to put it back.` : null;
+}
+function hold(src) {
+  state.plan.held = src;
+  markTargets(src);
+  tip(holdWords(src));
+  summary();
+}
+function letGo() { state.plan.held = null; markTargets(null); tip(null); summary(); }
+function planClick(p) {
+  const held = state.plan.held;
+  if (held) { if (held.from === p.id) letGo(); else drop(held, p.id); return; }
+  if (UpgradePlan.movable(p)) hold({ from: p.id });
+  else { state.plan.last = { level: 'info', where: p.silk || KIND[p.kind] || 'Part', words: p.note || p.detail || p.name }; summary(); }
+}
+function drop(src, id) {
+  const hit = fitFor(src, id), c = contentFor(src);
+  state.plan.held = null;
+  state.drag = null;
+  tip(null);
+  if (hit?.f && c) {
+    state.plan.last = { level: hit.f.level, where: hit.slot.silk || hit.slot.detail || hit.slot.name, words: `${c.name}: ${hit.f.words}` };
+    if (hit.f.level !== 'no') state.plan.ops.push(src.pick != null ? { pick: src.pick, to: id } : { from: src.from, to: id });
+  }
+  markTargets(null);
+  render();
+}
+function setPlan(on) {
+  const plan = state.plan;
+  plan.on = on;
+  plan.held = null;
+  plan.last = null;
+  state.drag = null;
+  if (on && state.selected) { state.selected = null; state.three?.setSelected(null); }
+  $('planBtn').setAttribute('aria-pressed', String(on));
+  tip(null);
+  render();
+}
+function partAtPoint(x, y) {
+  if (state.view === '3d' && state.three) return state.three.partAt(x, y);
+  return document.elementFromPoint(x, y)?.closest('#board .part')?.dataset.id || null;
+}
+// Drag a part on the flat board: it lifts and follows the pointer; the slots light up green, amber, or fade.
+function startPartDrag(e, p, g, r) {
+  if (e.button !== 0) return;
+  e.stopPropagation();
+  const start = { x: e.clientX, y: e.clientY }, src = { from: p.id };
+  let moved = false, over = null;
+  const move = ev => {
+    if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+    if (!moved) { moved = true; state.drag = src; g.classList.add('lifted'); g.parentNode.append(g); markTargets(src); }
+    const m = $('vp').getScreenCTM(), k = m ? m.a : 1;
+    g.setAttribute('transform', `translate(${r.x + (ev.clientX - start.x) / k},${r.y + (ev.clientY - start.y) / k - 10})`);
+    const id = partAtPoint(ev.clientX, ev.clientY);
+    if (id !== over) { over = id; markTargets(src, over); showFit(src, id && state.v.parts.find(x => x.id === id)); }
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    if (!moved) return;   // a click: planClick takes it
+    state.dragMoved = true;
+    if (over) drop(src, over); else { state.drag = null; markTargets(null); tip(null); render(); }
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+// Drag a part out of the tray onto the board (either view).
+function startTrayDrag(e, n) {
+  if (e.button !== 0) return;
+  const pick = picks()[n], src = { pick: n }, start = { x: e.clientX, y: e.clientY };
+  let moved = false, over = null, ghost = null;
+  const move = ev => {
+    if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
+    if (!moved) { moved = true; state.drag = src; ghost = el('div', 'ghost', pick.name); document.body.append(ghost); markTargets(src); }
+    ghost.style.transform = `translate(${ev.clientX + 14}px,${ev.clientY + 12}px)`;
+    const id = partAtPoint(ev.clientX, ev.clientY);
+    if (id !== over) { over = id; markTargets(src, over); showFit(src, id && state.v.parts.find(x => x.id === id)); }
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    ghost?.remove();
+    if (!moved) return;   // a click: the button holds it
+    state.trayDragged = true;
+    setTimeout(() => { state.trayDragged = false; }, 0);
+    if (over) drop(src, over); else { state.drag = null; markTargets(null); tip(null); }
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+// A small drawing of each kind of part, for the tray.
+function partIcon(kind) {
+  const s = sv('svg', { width: 30, height: 22, viewBox: '0 0 30 22', 'aria-hidden': 'true' });
+  const box = (x, y, w, h, fill, rx = 2) => sv('rect', { x, y, width: w, height: h, rx, fill }, s);
+  if (kind === 'gpu') { box(1, 5, 28, 12, '#1d2733', 3); for (const x of [9, 21]) sv('circle', { cx: x, cy: 11, r: 4.4, fill: '#46617d' }, s); box(4, 17, 14, 2, '#d9a93c', 0); }
+  else if (kind === 'nvme') { box(1, 8, 28, 6, '#0f5a3c', 1); box(10, 9, 7, 4, '#11161c', 1); box(19, 9, 6, 4, '#11161c', 1); }
+  else if (kind === 'dimm') { box(2, 6, 26, 10, '#1b4f86', 1.5); for (let x = 5; x < 26; x += 4) box(x, 8, 2.4, 6, '#0d1117', .5); box(3, 16, 24, 2, '#d9a93c', 0); }
+  else if (kind === 'cpu') { box(5, 2, 20, 18, '#26323f', 2); box(9, 6, 12, 10, '#b9c3cc', 1.5); }
+  else if (kind === 'cooler') { sv('circle', { cx: 15, cy: 11, r: 9.5, fill: '#16212d', stroke: '#5b7088' }, s); sv('circle', { cx: 15, cy: 11, r: 3, fill: '#7a5a3a' }, s); }
+  else { box(4, 3, 22, 16, '#2a3644', 2); box(20, 6, 3, 10, '#fb923c', 1); }
+  return s;
+}
+function trayItems(list, all) {
+  const wrap = el('div', 'tray');
+  for (const pick of list) {
+    const n = all.indexOf(pick);
+    const left = pick.count ? pick.count - UpgradePlan.used(state.plan.ops, n) : Infinity;
+    const b = el('button', 'item');
+    b.type = 'button';
+    b.title = pick.why || pick.name;
+    b.append(partIcon(pick.kind), el('b', null, (pick.count > 1 ? `${left} × ` : '') + pick.name), el('span', 'price', pick.price || ''),
+      el('small', null, pick.kind === 'cooler' ? 'Drop it on the processor' : pick.why || ''));
+    if (left <= 0) { b.setAttribute('aria-disabled', 'true'); b.title = 'All of the kit is on the board.'; }
+    else {
+      if (state.plan.held?.pick === n) b.classList.add('held');
+      b.addEventListener('pointerdown', e => startTrayDrag(e, n));
+      b.onclick = () => { if (state.trayDragged) return; if (state.plan.held?.pick === n) letGo(); else hold({ pick: n }); };
+    }
+    wrap.append(b);
+  }
+  return wrap;
+}
+function planPanel(box) {
+  const o = state.o, plan = state.plan, all = picks();
+  box.append(el('div', 'eyebrow', 'Upgrade planner'), el('h2', null, 'Try parts on this board'));
+  box.append(el('p', 'detail', 'Drag a part to another slot, or drag one in from the parts below. You can also click a part, then click where it goes.'));
+  if (plan.last) {
+    const v = el('div', 'verdict ' + plan.last.level);
+    v.append(el('b', null, FIT_WORD[plan.last.level] ? `${FIT_WORD[plan.last.level]} · ${plan.last.where}` : plan.last.where), el('br'), plan.last.words);
+    box.append(v);
+  }
+  if (!o.layout) box.append(el('p', 'note', "BoardScout doesn't know this board slot by slot, so the planner uses the parts it can see and the memory slots. Free expansion and M.2 slots aren't drawn, and lane sharing between slots isn't known."));
+  const suggested = all.filter(p => !p.spare), spares = all.filter(p => p.spare);
+  if (suggested.length) { box.append(el('h4', null, 'Suggested for this PC')); box.append(trayItems(suggested, all)); }
+  box.append(el('h4', null, suggested.length ? 'Spare parts' : 'Parts to try'));
+  box.append(trayItems(spares, all));
+  if (plan.steps.length) {
+    box.append(el('h4', null, 'Your plan'));
+    const ol = el('ol', 'steps');
+    for (const step of plan.steps) {
+      const li = el('li', step.level === 'slow' ? 'slow' : null, step.words);
+      if (step.price) li.append(' ', el('span', 'p', step.price));
+      ol.append(li);
+    }
+    box.append(ol);
+    if (plan.out.length) box.append(el('p', 'detail', `Comes out: ${plan.out.join(', ')}.`));
+    const sum = UpgradePlan.total(plan.steps);
+    if (sum) box.append(factsTable([['New parts, estimated', sum]]));
+  }
+  const actions = el('div', 'actions');
+  if (plan.ops.length) {
+    const undo = el('button', 'btn', 'Undo');
+    undo.onclick = () => { plan.ops.pop(); plan.last = null; render(); };
+    const reset = el('button', 'btn', 'Start over');
+    reset.onclick = () => { plan.ops = []; plan.last = null; render(); };
+    actions.append(undo, reset);
+  }
+  const done = el('button', 'btn', 'Back to my PC');
+  done.onclick = () => setPlan(false);
+  actions.append(done);
+  box.append(actions);
+  box.append(el('div', 'foot', 'Nothing here changes your PC. Leaving the planner shows what is really in it again; the plan stays until you start over. Prices are estimates from August 2026, not offers.'));
 }
 
 // ---- 2D or 3D ----------------------------------------------------------------------------------------------
@@ -948,8 +1252,12 @@ function setView(view, save) {
     state.three = lib.create($('stage'), $('board3d'), {
       W, colorOf, sideOf, lanesOf, statusOf,
       onHover: hover, onLeave: unhover, onSelect: select,
-      onBackground: () => { if (state.selected) unpin(); },
-      onFail: why => fallBack(why)
+      onBackground: () => { if (state.plan.held) letGo(); else if (state.selected) unpin(); },
+      onFail: why => fallBack(why),
+      canDrag: p => state.plan.on && UpgradePlan.movable(p),
+      onDragStart: p => { state.drag = { from: p.id }; markTargets(state.drag); },
+      onDragOver: id => { if (!state.drag) return; markTargets(state.drag, id); showFit(state.drag, id && state.v.parts.find(x => x.id === id)); },
+      onDrop: (p, id) => { const src = state.drag; if (id && src) drop(src, id); else { state.drag = null; markTargets(null); tip(null); render(); } }
     });
     state.three.setMotion(state.motion);
     showView();

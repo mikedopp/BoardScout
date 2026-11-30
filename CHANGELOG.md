@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.18.0 (2026-11-29)
+
+### Added
+- Try upgrades on the Overview, in 2D and 3D. Pick up a graphics card, SSD or memory stick and drop it in another slot, or drag a suggested part in from the tray. Each slot lights up to show whether the part fits there: best spot, fits, fits but slower, a swap, or won't fit (for example, a graphics card in an x1 slot or an SSD in the Wi-Fi slot). The plan lists the steps and a rough total cost. A planned cooler stands on the processor as a tower cooler. Undo, Start over, and Back to my PC put the real board back.
+- Board profiles can say which ports share lanes. On the B550M Steel Legend, M2_2 turns SATA3_5 and SATA3_6 off, and moving the drive out frees them again.
+- On a board without a profile, the planner works with the parts it found and the memory slots, and says that free slots and lane sharing aren't known.
+
+### Fixed
+- Upgrade ideas no longer suggest a graphics card that is no faster than the one already installed.
+
 ## 2.17.0 (2026-11-29)
 
 ### Added

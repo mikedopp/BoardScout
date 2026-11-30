@@ -74,7 +74,8 @@ internal static partial class WindowsOverview
             capture.CaptureMs,
             profile.Layout,
             profile.Notes,
-            ages);
+            ages,
+            scan is null ? null : UpgradePlannerService.GetPicks(scan));
     }
 
     /// <summary>

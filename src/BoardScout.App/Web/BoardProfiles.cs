@@ -98,13 +98,13 @@ internal static partial class BoardProfiles
         if (m22 is not null)
             Swap(m22, m22 with
             {
-                Zone = "m2", Silk = "M2_2", Side = "chipset",
+                Zone = "m2", Silk = "M2_2", Side = "chipset", Shares = ["SATA3_5", "SATA3_6"],
                 Note = "Hyper M.2: two PCIe 3.0 lanes from the chipset, about half what a fast NVMe drive can use. It shares lanes with SATA3_5 and SATA3_6, so those two ports are off."
             });
         else
             list.Add(Open("m2-2", "m2", "slot", "M.2 Key M · PCIe 3.0 x2 · chipset", "M2_2", "chipset", 2,
                 "Hyper M.2: two PCIe 3.0 lanes from the chipset. A drive here turns SATA3_5 and SATA3_6 off.",
-                [new("Socket", "M.2 Key M"), new("Lanes", "PCIe 3.0 x2 from the chipset"), new("Shares", "SATA3_5 and SATA3_6")]));
+                [new("Socket", "M.2 Key M"), new("Lanes", "PCIe 3.0 x2 from the chipset"), new("Shares", "SATA3_5 and SATA3_6")]) with { Shares = ["SATA3_5", "SATA3_6"] });
 
         // M2_3 is the Wi-Fi socket; it sits with the other M.2 sockets on the board.
         const string keyE = "M2_3 is a Key E socket for a Wi-Fi and Bluetooth card (type 2230). It can't take an SSD.";

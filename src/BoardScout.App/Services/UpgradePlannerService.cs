@@ -4,7 +4,7 @@ using BoardScout.Models;
 
 namespace BoardScout.Services;
 
-internal static class UpgradePlannerService
+internal static partial class UpgradePlannerService
 {
     public sealed record ComponentAge(string Name, string Category, string Released, int AgeYears, string Generation);
     public sealed record UpgradeOption(string Slot, string Current, string Recommended, string Why, string Price, string Tier);
@@ -193,7 +193,7 @@ internal static class UpgradePlannerService
             c.Model.Contains("Radeon RX", StringComparison.OrdinalIgnoreCase));
         // Ryzen G-series APUs drive the x16 slot at PCIe 3.0; Zen 3 desktop CPUs run it at 4.0.
         var apu = Regex.IsMatch(cpuName, @"\d{4}G\b", RegexOptions.IgnoreCase);
-        if (gpu is not null && !gpu.Model.Contains("4090") && !gpu.Model.Contains("4080"))
+        if (gpu is not null && !AtLeast(gpu.Model, StrongCards()))
         {
             opts.Add(new UpgradeOption("GPU", gpu.Model,
                 "NVIDIA GeForce RTX 4070 Ti Super",
@@ -202,6 +202,9 @@ internal static class UpgradePlannerService
                     ? "With this APU the top x16 slot runs at PCIe 3.0; pairing it with a 5800X3D unlocks PCIe 4.0."
                     : "The board's top x16 slot runs full Gen4 bandwidth from the CPU."),
                 "~$784", "essential"));
+        }
+        if (gpu is not null && !AtLeast(gpu.Model, DreamCards()))
+        {
             opts.Add(new UpgradeOption("GPU (dream)", gpu.Model,
                 "NVIDIA GeForce RTX 4090",
                 "The absolute king — 24GB GDDR6X, Ada Lovelace. " +
@@ -242,6 +245,46 @@ internal static class UpgradePlannerService
                 "—", "performance"));
         }
     }
+
+    /// <summary>
+    /// The suggestions as parts for the Overview's tray: what each goes into on the board, how many come in the kit,
+    /// and the lanes it uses. "Already best-in-class" rows are left out: there is nothing to try.
+    /// </summary>
+    public static List<Views.UpgradePick> GetPicks(ScanManifest scan)
+    {
+        var picks = new List<Views.UpgradePick>();
+        foreach (var u in GetUpgradeOptions(scan))
+        {
+            var price = u.Price is "—" or "" ? null : u.Price;
+            if (u.Recommended.StartsWith("Already", StringComparison.OrdinalIgnoreCase)) continue;
+            if (u.Slot.StartsWith("CPU Cooler", StringComparison.OrdinalIgnoreCase))
+                picks.Add(new("cooler", u.Recommended, u.Why, price, u.Tier));
+            else if (u.Slot.StartsWith("CPU", StringComparison.OrdinalIgnoreCase))
+                picks.Add(new("cpu", u.Recommended, u.Why, price, u.Tier));
+            else if (u.Slot.StartsWith("GPU", StringComparison.OrdinalIgnoreCase))
+                picks.Add(new("gpu", u.Recommended, u.Why, price, u.Tier, Lanes: 16));
+            else if (u.Slot.StartsWith("NVMe", StringComparison.OrdinalIgnoreCase))
+                picks.Add(new("nvme", u.Recommended, u.Why, price, u.Tier, Lanes: 4));
+            else if (u.Slot.StartsWith("RAM", StringComparison.OrdinalIgnoreCase) && KitSticks().Match(u.Recommended) is { Success: true } kit)
+            {
+                // "128 GB DDR4-3600 CL16 (4x32GB)": four 32 GB sticks, each its own part to put in a slot.
+                var speed = Speed().Match(u.Recommended) is { Success: true } m ? " " + m.Value : "";
+                picks.Add(new("dimm", $"{kit.Groups[2].Value} GB{speed}", u.Why, price, u.Tier, int.Parse(kit.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)));
+            }
+        }
+        return picks;
+    }
+
+    // Cards at least as fast as the one suggested, so it isn't offered as a step up.
+    private static string[] StrongCards() => ["4070 Ti SUPER", "4080", "4090", "5070 Ti", "5080", "5090", "RX 7900", "RX 9070 XT"];
+    private static string[] DreamCards() => ["4090", "5080", "5090"];
+    private static bool AtLeast(string model, string[] cards) => cards.Any(c => model.Contains(c, StringComparison.OrdinalIgnoreCase));
+
+    [GeneratedRegex(@"\((\d)x(\d+)GB\)", RegexOptions.IgnoreCase)]
+    private static partial Regex KitSticks();
+
+    [GeneratedRegex(@"DDR\d-\d{4}")]
+    private static partial Regex Speed();
 
     private static string DetectSocket(ScanManifest scan)
     {
