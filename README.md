@@ -479,6 +479,6 @@ BoardScout reads hardware identifiers that Windows and firmware report, for diag
 informational purposes only. No proprietary firmware, drivers, or copyrighted vendor materials are
 bundled or distributed. Windows lifecycle dates reflect Microsoft's published pages as of
 2026-09-26 and can change; the Windows 11 readiness result is BoardScout's quick check, and
-Microsoft's PC Health Check app has the final word. Upgrade prices in the upgrade planner report are
-rough estimates, not offers. All product names and brands belong to their respective owners, and
+Microsoft's PC Health Check app has the final word. Upgrade ideas are a best guess and subject to
+change; check fit and current prices before you buy. All product names and brands belong to their respective owners, and
 their use does not imply affiliation or endorsement.

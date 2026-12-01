@@ -6,7 +6,7 @@
 (function (root) {
   'use strict';
 
-  // Parts anyone can try, on any board, besides the planner's suggestions. No prices: they stand for a kind of part.
+  // Parts anyone can try, on any board, besides the planner's suggestions: each stands for a kind of part.
   const SPARES = [
     { kind: 'gpu', name: 'Graphics card', why: 'Any desktop graphics card, to see which slots can take one.', lanes: 16, spare: true },
     { kind: 'nvme', name: 'M.2 NVMe SSD', why: 'A fast SSD stick, to see which M.2 sockets and slots suit it.', lanes: 4, spare: true },
@@ -52,14 +52,14 @@
       tone: c.tone === 'warn' ? 'warn' : 'good', empty: false, facts: c.facts || [], live: c.live || null, node: c.node || null,
       silk: slot.silk, side: slot.side, width: c.kind === 'dimm' ? null : slot.width || null,
       span: c.kind === 'gpu' ? Math.max(16, lanesOf(slot) || 0) : null, shares: slot.shares,
-      plan: c.isNew ? 'new' : 'moved', price: c.price || null, note: words || null, cooler: c.cooler || null
+      plan: c.isNew ? 'new' : 'moved', note: words || null, cooler: c.cooler || null
     };
   }
   function contentOf(p) {
-    return { kind: p.kind, name: p.name, facts: p.facts, live: p.live, node: p.node, tone: p.tone, isNew: p.plan === 'new', price: p.price, cooler: p.cooler };
+    return { kind: p.kind, name: p.name, facts: p.facts, live: p.live, node: p.node, tone: p.tone, isNew: p.plan === 'new', cooler: p.cooler };
   }
   function pickContent(pick) {
-    return { kind: pick.kind, name: pick.name, isNew: true, price: pick.price || null, facts: [{ label: 'Planned', value: pick.why || 'A part to try' }] };
+    return { kind: pick.kind, name: pick.name, isNew: true, facts: [{ label: 'Planned', value: pick.why || 'A part to try' }] };
   }
 
   const where = p => p.silk || (p.kind === 'dimm' ? p.detail : null) || p.name;
@@ -165,7 +165,7 @@
 
   /**
    * The board after a plan. ops: [{ from: slotId } or { pick: n }, to: slotId]. picks: the tray's parts.
-   * Returns { parts, steps: [{ words, price, level }], out: [names taken out] }. A move that no longer fits (the
+   * Returns { parts, steps: [{ words, level }], out: [names taken out] }. A move that no longer fits (the
    * board changed since) is skipped.
    */
   function apply(source, ops, picks) {
@@ -183,14 +183,14 @@
         if (!f || f.level === 'no') continue;
         if (pick.kind === 'cooler') {
           parts[to] = { ...slot, cooler: pick.name, plan: slot.plan || 'cooler' };
-          steps.push({ words: `Add ${pick.name} on the processor`, price: pick.price, level: f.level });
+          steps.push({ words: `Add ${pick.name} on the processor`, level: f.level });
           continue;
         }
         if (holds(slot)) out.push(slot.name);
         parts[to] = pick.kind === 'cpu'
-          ? { ...slot, name: pick.name, detail: 'Planned upgrade', facts: c.facts, live: null, plan: 'new', price: pick.price || null, note: f.words, tone: 'good' }
+          ? { ...slot, name: pick.name, detail: 'Planned upgrade', facts: c.facts, live: null, plan: 'new', note: f.words, tone: 'good' }
           : seat(c, slot, f.words);
-        steps.push({ words: `Put ${pick.name} in ${where(slot)}`, price: pick.price, level: f.level });
+        steps.push({ words: `Put ${pick.name} in ${where(slot)}`, level: f.level });
       } else {
         const from = parts.findIndex(p => p.id === op.from);
         if (from < 0 || from === to) continue;
@@ -219,17 +219,7 @@
   /** How many of a tray part the plan already uses. */
   function used(ops, n) { return (ops || []).filter(o => o.pick === n).length; }
 
-  /** "$1,234" from "~$349" + "~$885"; null when nothing has a price. */
-  function total(steps) {
-    let sum = 0, any = false;
-    for (const s of steps) {
-      const m = /\$([\d,]+(?:\.\d+)?)/.exec(s.price || '');
-      if (m) { sum += parseFloat(m[1].replace(/,/g, '')); any = true; }
-    }
-    return any ? '~$' + Math.round(sum).toLocaleString('en-US') : null;
-  }
-
-  const api = { SPARES, movable, takes, fit, apply, used, total, contentOf, pickContent };
+  const api = { SPARES, movable, takes, fit, apply, used, contentOf, pickContent };
   root.UpgradePlan = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

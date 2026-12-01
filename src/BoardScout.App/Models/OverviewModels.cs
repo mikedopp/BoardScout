@@ -20,9 +20,9 @@ internal sealed record BoardPart(string Id, string Zone, string Kind, string Nam
 /// <summary>
 /// A part the upgrade planner suggests, for the Overview's parts tray: Kind is what it goes into on the board
 /// (cpu, gpu, nvme, dimm, cooler), Count how many come in the kit (memory), Lanes what it uses (x16, x4).
-/// Price is an estimate with its date in the words, never an offer.
+/// No prices: they go stale, and a planner is a best guess.
 /// </summary>
-internal sealed record UpgradePick(string Kind, string Name, string Why, string? Price, string Tier, int Count = 1, int? Lanes = null);
+internal sealed record UpgradePick(string Kind, string Name, string Why, string Tier, int Count = 1, int? Lanes = null);
 
 /// <summary>How old a part's design is, from the inventory (Windows): "CPU", "Ryzen 7 5700G", 5 years, "Zen 3 APU", "April 2021".</summary>
 internal sealed record PartAge(string Part, string Name, int Years, string Generation, string Released);

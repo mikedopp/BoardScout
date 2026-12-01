@@ -193,7 +193,7 @@ ul.notes li{margin:3px 0}
 .ghost{position:fixed;left:0;top:0;z-index:20;pointer-events:none;padding:7px 12px;border-radius:12px;font-size:13px;font-weight:600;
   background:rgba(7,13,20,.94);border:1px solid #34d399;box-shadow:0 12px 28px rgba(0,0,0,.5);white-space:nowrap}
 .tray{display:grid;gap:6px}
-.tray .item{display:grid;grid-template-columns:30px 1fr auto;gap:1px 10px;align-items:center;text-align:left;width:100%;cursor:grab;padding:8px 10px;border-radius:12px;
+.tray .item{display:grid;grid-template-columns:30px 1fr;gap:1px 10px;align-items:center;text-align:left;width:100%;cursor:grab;padding:8px 10px;border-radius:12px;
   background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);touch-action:none;user-select:none}
 .tray .item:hover{background:rgba(255,255,255,.07)}
 .tray .item.held{border-color:#34d399;background:rgba(16,185,129,.1)}
@@ -201,14 +201,15 @@ ul.notes li{margin:3px 0}
 .tray .item svg{grid-row:span 2}
 .tray .item b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tray .item small{grid-column:2;color:var(--ts);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tray .item .price{grid-row:span 2;color:#6ee7b7;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+#guessMark{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);white-space:nowrap;pointer-events:none;user-select:none;
+  font-size:clamp(14px,2.4vw,24px);font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:rgba(226,236,248,.24)}
+#guessMark[hidden]{display:none}
 .verdict{margin:8px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035)}
 .verdict.best,.verdict.ok,.verdict.swap{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.08)}
 .verdict.slow{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.08)}
 .verdict.no{border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.08)}
 ol.steps{margin:0;padding-left:20px;font-size:12.5px;color:#d5e1ee}
 ol.steps li{margin:4px 0}
-ol.steps .p{color:#6ee7b7;font-variant-numeric:tabular-nums}
 ol.steps li.slow::marker{color:var(--w)}
 
 @media (max-width:980px){
@@ -242,6 +243,7 @@ ol.steps li.slow::marker{color:var(--w)}
       <button id="peekBtn" aria-pressed="false" title="See through the graphics cards to the slots behind them" hidden>Look under cards</button>
     </div>
     <div id="fitTip" class="overlay" role="status" hidden></div>
+    <div id="guessMark" hidden>Best guess · subject to change</div>
     <div id="legend" class="overlay" aria-hidden="true">
       <span><i style="background:var(--cpu)"></i>CPU lanes</span>
       <span><i style="background:var(--chip)"></i>Chipset lanes</span>
@@ -1084,6 +1086,7 @@ function setPlan(on) {
   state.drag = null;
   if (on && state.selected) { state.selected = null; state.three?.setSelected(null); }
   $('planBtn').setAttribute('aria-pressed', String(on));
+  $('guessMark').hidden = !on;
   setPeek(false);
   tip(null);
   render();
@@ -1177,7 +1180,7 @@ function trayItems(list, all) {
     const b = el('button', 'item');
     b.type = 'button';
     b.title = pick.why || pick.name;
-    b.append(partIcon(pick.kind), el('b', null, (pick.count > 1 ? `${left} × ` : '') + pick.name), el('span', 'price', pick.price || ''),
+    b.append(partIcon(pick.kind), el('b', null, (pick.count > 1 ? `${left} × ` : '') + pick.name), 
       el('small', null, pick.kind === 'cooler' ? 'Drop it on the processor' : pick.why || ''));
     if (left <= 0) { b.setAttribute('aria-disabled', 'true'); b.title = 'All of the kit is on the board.'; }
     else {
@@ -1208,13 +1211,10 @@ function planPanel(box) {
     const ol = el('ol', 'steps');
     for (const step of plan.steps) {
       const li = el('li', step.level === 'slow' ? 'slow' : null, step.words);
-      if (step.price) li.append(' ', el('span', 'p', step.price));
       ol.append(li);
     }
     box.append(ol);
     if (plan.out.length) box.append(el('p', 'detail', `Comes out: ${plan.out.join(', ')}.`));
-    const sum = UpgradePlan.total(plan.steps);
-    if (sum) box.append(factsTable([['New parts, estimated', sum]]));
   }
   const actions = el('div', 'actions');
   if (plan.ops.length) {
@@ -1233,7 +1233,7 @@ function planPanel(box) {
   done.onclick = () => setPlan(false);
   actions.append(done);
   box.append(actions);
-  box.append(el('div', 'foot', 'Nothing here changes your PC. Leaving the planner shows what is really in it again; the plan stays until you start over. Prices are estimates from August 2026, not offers.'));
+  box.append(el('div', 'foot', 'Nothing here changes your PC. Leaving the planner shows what is really in it again; the plan stays until you start over. Upgrade ideas are a best guess and subject to change: check fit and current prices before you buy.'));
 }
 
 // ---- 2D or 3D ----------------------------------------------------------------------------------------------
