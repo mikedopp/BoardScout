@@ -5,12 +5,14 @@
 ### Added
 - A 240 mm water cooler among the parts to try in Try upgrades.
 - **Remove cooler**, beside the processor in 3D and in the planner panel.
+- Take a part back out of the plan: each step has a ✕, and a planned part you click can be taken out with **Take it out of the plan** or the Delete key. Clicking it again leaves it where it is.
+- A **Power supply** check in the plan: what your parts draw now and with the plan, and the supply size that leaves room. When the plan needs more, it adds "Check the power supply" as a step.
 - **Look under cards** in the 3D planner. Graphics cards also turn see-through while you hold an M.2 drive.
 
 ### Changed
 - New 3D models for the tower cooler: dark fins, two lit fans, copper pipes.
 - A planned cooler turns see-through when you point at the processor.
-- No more prices or totals, in the planner or the exported upgrade report. Both are marked as a best guess, subject to change.
+- No more prices or totals, in the planner or the exported upgrade report. Both carry a quiet note: a best guess, subject to change.
 
 ### Fixed
 - In 3D, the M.2 socket behind a graphics card could not be seen or used.

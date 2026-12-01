@@ -171,7 +171,7 @@
   function apply(source, ops, picks) {
     let parts = source.map(p => ({ ...p }));
     const steps = [], out = [];
-    for (const op of ops || []) {
+    for (const [n, op] of (ops || []).entries()) {
       const to = parts.findIndex(p => p.id === op.to);
       if (to < 0) continue;
       const slot = parts[to];
@@ -183,14 +183,14 @@
         if (!f || f.level === 'no') continue;
         if (pick.kind === 'cooler') {
           parts[to] = { ...slot, cooler: pick.name, plan: slot.plan || 'cooler' };
-          steps.push({ words: `Add ${pick.name} on the processor`, level: f.level });
+          steps.push({ words: `Add ${pick.name} on the processor`, level: f.level, op: n });
           continue;
         }
         if (holds(slot)) out.push(slot.name);
         parts[to] = pick.kind === 'cpu'
           ? { ...slot, name: pick.name, detail: 'Planned upgrade', facts: c.facts, live: null, plan: 'new', note: f.words, tone: 'good' }
           : seat(c, slot, f.words);
-        steps.push({ words: `Put ${pick.name} in ${where(slot)}`, level: f.level });
+        steps.push({ words: `Put ${pick.name} in ${where(slot)}`, level: f.level, op: n });
       } else {
         const from = parts.findIndex(p => p.id === op.from);
         if (from < 0 || from === to) continue;
@@ -204,11 +204,11 @@
           const back = fit({ ...contentOf(slot), fromId: slot.id }, part, parts);
           parts[to] = seat(c, slot, f.words);
           parts[from] = seat(contentOf(slot), part, back?.words);
-          steps.push({ words: `Swap ${part.name} (${where(part)}) and ${slot.name} (${where(slot)})`, level: f.level });
+          steps.push({ words: `Swap ${part.name} (${where(part)}) and ${slot.name} (${where(slot)})`, level: f.level, op: n });
         } else {
           parts[to] = seat(c, slot, f.words);
           parts[from] = emptied(part, `${part.name} moved to ${where(slot)}.`);
-          steps.push({ words: `Move ${part.name} from ${where(part)} to ${where(slot)}`, level: f.level });
+          steps.push({ words: `Move ${part.name} from ${where(part)} to ${where(slot)}`, level: f.level, op: n });
         }
       }
       parts = applyShares(parts);
@@ -219,7 +219,38 @@
   /** How many of a tray part the plan already uses. */
   function used(ops, n) { return (ops || []).filter(o => o.pick === n).length; }
 
-  const api = { SPARES, movable, takes, fit, apply, used, contentOf, pickContent };
+  // ---- Power -------------------------------------------------------------------------------------------------
+  // What a set of parts draws at full load, from typical published figures (a card's board power, a processor's
+  // rated power), and the power supply size that leaves headroom. A best guess: the card maker's own advice wins.
+  const GPU_W = [[/5090/, 575], [/5080/, 360], [/5070\s*Ti/i, 300], [/5070/, 250], [/5060\s*Ti/i, 180], [/5060/, 145],
+    [/4090/, 450], [/4080/, 320], [/4070\s*Ti/i, 285], [/4070\s*Super/i, 220], [/4070/, 200], [/4060\s*Ti/i, 165], [/4060/, 115],
+    [/3090\s*Ti/i, 450], [/3090/, 350], [/3080\s*Ti/i, 350], [/3080/, 320], [/3070\s*Ti/i, 290], [/3070/, 220],
+    [/3060\s*Ti/i, 200], [/3060/, 170], [/3050/, 130], [/7900\s*XTX/i, 355], [/7900/, 315], [/9070\s*XT/i, 304], [/9070/, 220],
+    [/7800/, 263], [/7700/, 245], [/7600/, 165]];
+  const CPU_W = [[/(7950|7900|9950|9900)X\b/i, 170], [/1[234]900K/i, 253], [/\d{4,5}K\b/i, 181], [/X3D/i, 120],
+    [/\d{4}G\b/i, 65], [/\d{4}X\b/i, 105], [/Ryzen|Core/i, 65]];
+  const SIZES = [450, 550, 650, 750, 850, 1000, 1200, 1600];
+  const lookup = (table, name) => (table.find(([re]) => re.test(name || '')) || [])[1];
+  function power(parts) {
+    let total = 50, guessed = false, card = 0;   // 50 W: the board, fans, and USB
+    for (const p of parts) {
+      if (!holds(p)) continue;
+      if (p.kind === 'cpu') {
+        const w = lookup(CPU_W, p.name);
+        total += w ?? 105; guessed ||= w == null;
+        if (/water|liquid/i.test(p.cooler || '')) total += 5;
+      } else if (p.kind === 'gpu' && p.zone === 'slots') {
+        const w = lookup(GPU_W, p.name);
+        total += w ?? 200; guessed ||= w == null; card = Math.max(card, w ?? 200);
+      } else if (p.kind === 'nvme') total += 7;
+      else if (p.kind === 'disk') total += 8;
+      else if (p.kind === 'dimm') total += 4;
+    }
+    const advise = SIZES.find(s => s >= total * 1.3) || 1600;
+    return { total: Math.round(total / 5) * 5, advise, guessed, card };
+  }
+
+  const api = { SPARES, movable, takes, fit, apply, used, contentOf, pickContent, power };
   root.UpgradePlan = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

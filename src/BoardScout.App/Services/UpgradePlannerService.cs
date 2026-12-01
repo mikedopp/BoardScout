@@ -138,7 +138,7 @@ internal static partial class UpgradePlannerService
         sb.AppendLine("<div class='footer-brand'>BoardScout</div>");
         sb.AppendLine("</div>");
 
-        sb.AppendLine("<div class='watermark' aria-hidden='true'>Best guess · subject to change</div>");
+        sb.AppendLine("<div class='watermark' aria-hidden='true'>A best guess, subject to change</div>");
         sb.AppendLine("</div></body></html>");
         return sb.ToString();
     }
@@ -402,7 +402,7 @@ internal static partial class UpgradePlannerService
         .upgrade-table { width: 100%; border-collapse: collapse; font-size: 13px; }
         .upgrade-table th { background: #111C2C; color: #8A9BB2; text-align: left; padding: 10px 12px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
         .upgrade-table td { padding: 10px 12px; border-bottom: 1px solid #162030; vertical-align: top; }
-        .watermark { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-24deg); white-space: nowrap; font-size: 46px; font-weight: 700; text-transform: uppercase; letter-spacing: 3px; color: rgba(232, 237, 244, .07); pointer-events: none; }
+        .watermark { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-style: italic; color: rgba(232, 237, 244, .3); pointer-events: none; }
         .tier-essential td:first-child { border-left: 3px solid #3D9EFF; }
         .tier-perf td:first-child { border-left: 3px solid #F59E0B; }
         .tier-luxury td:first-child { border-left: 3px solid #A78BFA; }

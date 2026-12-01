@@ -201,8 +201,13 @@ ul.notes li{margin:3px 0}
 .tray .item svg{grid-row:span 2}
 .tray .item b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tray .item small{grid-column:2;color:var(--ts);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#guessMark{position:absolute;left:50%;bottom:62px;transform:translateX(-50%);white-space:nowrap;pointer-events:none;user-select:none;
-  font-size:clamp(14px,2.4vw,24px);font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:rgba(226,236,248,.24)}
+#guessMark{position:absolute;left:50%;bottom:66px;transform:translateX(-50%);white-space:nowrap;pointer-events:none;user-select:none;
+  font-size:12px;font-style:italic;color:rgba(226,236,248,.34)}
+ol.steps li{position:relative;padding-right:26px}
+ol.steps .x{position:absolute;right:0;top:0;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--ts);cursor:pointer;font-size:12px}
+ol.steps .x:hover{background:rgba(239,68,68,.16);color:#fecaca}
+ol.steps .x:focus-visible{outline:2px solid #6cb8ff}
+ol.steps li.power{list-style:none;margin-left:-18px;color:#fcd34d}
 #guessMark[hidden]{display:none}
 .verdict{margin:8px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.035)}
 .verdict.best,.verdict.ok,.verdict.swap{border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.08)}
@@ -243,7 +248,7 @@ ol.steps li.slow::marker{color:var(--w)}
       <button id="peekBtn" aria-pressed="false" title="See through the graphics cards to the slots behind them" hidden>Look under cards</button>
     </div>
     <div id="fitTip" class="overlay" role="status" hidden></div>
-    <div id="guessMark" hidden>Best guess · subject to change</div>
+    <div id="guessMark" hidden>A best guess, subject to change</div>
     <div id="legend" class="overlay" aria-hidden="true">
       <span><i style="background:var(--cpu)"></i>CPU lanes</span>
       <span><i style="background:var(--chip)"></i>Chipset lanes</span>
@@ -989,6 +994,7 @@ function setupControls() {
   $('planBtn').onclick = () => setPlan(!state.plan.on);
   $('peekBtn').onclick = () => setPeek(!state.plan.peek);
   document.addEventListener('keydown', e => {
+    if ((e.key === 'Delete' || e.key === 'Backspace') && planned(state.plan.held)) { e.preventDefault(); takeOut(state.plan.held.from); return; }
     if (e.key !== 'Escape') return;
     if (state.plan.held) letGo();
     else if (state.selected) unpin();
@@ -1051,7 +1057,10 @@ function showFit(src, p) {
 }
 function holdWords(src) {
   const c = contentFor(src);
-  return c ? `Holding ${c.name}. Click where it goes, or press Esc to put it back.` : null;
+  if (!c) return null;
+  return planned(src)
+    ? `Holding ${c.name}. Click where it goes, click it again to leave it here, or press Delete to take it out of the plan.`
+    : `Holding ${c.name}. Click where it goes, or press Esc to put it back.`;
 }
 function hold(src) {
   state.plan.held = src;
@@ -1060,6 +1069,20 @@ function hold(src) {
   summary();
 }
 function letGo() { state.plan.held = null; markTargets(null); tip(null); summary(); }
+// A part the plan put on the board (new, or moved there), as opposed to one really in the PC.
+function planned(src) {
+  const p = src?.from && (state.v || state.o).parts.find(x => x.id === src.from);
+  return !!p && (p.plan === 'new' || p.plan === 'moved');
+}
+// Take the part in a slot out of the plan: the move or new part that put it there is dropped.
+function takeOut(id) {
+  const plan = state.plan, all = picks();
+  const n = plan.ops.findLastIndex(o => o.to === id && !(o.pick != null && all[o.pick]?.kind === 'cooler'));
+  if (n >= 0) plan.ops.splice(n, 1);
+  plan.held = null; plan.last = null; state.drag = null;
+  markTargets(null); tip(null);
+  render();
+}
 function planClick(p) {
   const held = state.plan.held;
   if (held) { if (held.from === p.id) letGo(); else drop(held, p.id); return; }
@@ -1211,12 +1234,34 @@ function planPanel(box) {
     const ol = el('ol', 'steps');
     for (const step of plan.steps) {
       const li = el('li', step.level === 'slow' ? 'slow' : null, step.words);
+      const x = el('button', 'x', '\u2715');
+      x.type = 'button';
+      x.title = x.ariaLabel = 'Take this step out of the plan';
+      x.onclick = () => { plan.ops.splice(step.op, 1); plan.last = null; plan.held = null; render(); };
+      li.append(x);
       ol.append(li);
     }
+    const now = UpgradePlan.power(o.parts), then = UpgradePlan.power(state.v.parts);
+    if (then.advise > now.advise) ol.append(el('li', 'power', `Check the power supply: plan for ${then.advise} W or more.`));
     box.append(ol);
+    box.append(el('h4', null, 'Power supply'));
+    box.append(factsTable([['Your parts now, at full load', `about ${now.total} W`], ['With this plan', `about ${then.total} W`],
+      ['A supply that leaves room', `${then.advise} W or more`]]));
+    const words = [then.advise > now.advise
+      ? 'This plan draws more than your parts do now. If your supply is smaller than that, add one to the plan.'
+      : 'This plan needs no more power than your parts do now.'];
+    if (then.card >= 280) words.push("Check the supply has the card's power plugs: many newer cards take one 16-pin cable.");
+    words.push("BoardScout can't read your supply's rating: it's on the label on its side.");
+    if (then.guessed) words.push("Some parts aren't in BoardScout's power list, so their figure is a rough one.");
+    box.append(el('p', 'power-note', words.join(' ')));
     if (plan.out.length) box.append(el('p', 'detail', `Comes out: ${plan.out.join(', ')}.`));
   }
   const actions = el('div', 'actions');
+  if (planned(plan.held)) {
+    const out = el('button', 'btn', 'Take it out of the plan');
+    out.onclick = () => takeOut(plan.held.from);
+    actions.append(out);
+  }
   if (plan.ops.length) {
     const undo = el('button', 'btn', 'Undo');
     undo.onclick = () => { plan.ops.pop(); plan.last = null; render(); };
